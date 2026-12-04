@@ -584,3 +584,55 @@ class TestBiomarkerGrading(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUnusableAbstract(unittest.TestCase):
+    """Abstracts that leave the grader with only the title are not graded."""
+
+    def _sample(self, abstract, title="A study of something", **extra):
+        record = {
+            "APPLICATION_ID": "1",
+            "PROJECT_TITLE": title,
+            "ABSTRACT_TEXT": abstract,
+            **extra,
+        }
+        return record_to_sample(record)
+
+    def test_all_unreadable_tokens(self):
+        s = self._sample("[unreadable]" * 50, HAS_ABSTRACT="True")
+        self.assertFalse(s.metadata["has_abstract"])
+        self.assertEqual(s.metadata["abstract_unusable"], "empty")
+
+    def test_placeholders(self):
+        for text in [
+            "No abstract provided",
+            "ABSTRACT NOT PROVIDED",
+            "DESCRIPTION (provided by applicant):  The Description section was "
+            "not included in the original submission of the amended application.",
+            "The abstract of the funded parent award is contained in the 2 page "
+            "Research Strategy attachment required\nunder NOT-GM-22-017.",
+        ]:
+            with self.subTest(text=text):
+                s = self._sample(text, HAS_ABSTRACT="True")
+                self.assertFalse(s.metadata["has_abstract"])
+                self.assertEqual(s.metadata["abstract_unusable"], "placeholder")
+
+    def test_abstract_repeating_title(self):
+        s = self._sample(
+            "NIDA Center for Genetic Studies",
+            title="OTHER FUNCTIONS: NIDA CENTER FOR GENETIC STUDIES TASK ORDER 2",
+        )
+        self.assertFalse(s.metadata["has_abstract"])
+        self.assertEqual(s.metadata["abstract_unusable"], "title_only")
+
+    def test_short_genuine_abstract_kept(self):
+        s = self._sample(
+            "Our program has 5 objectives in educating health professions "
+            "students in pain management as specified by Congress."
+        )
+        self.assertTrue(s.metadata["has_abstract"])
+        self.assertNotIn("abstract_unusable", s.metadata)
+
+    def test_scattered_unreadable_tokens_kept(self):
+        s = self._sample("Biomarker [unreadable] study of tumour response " * 10)
+        self.assertTrue(s.metadata["has_abstract"])
