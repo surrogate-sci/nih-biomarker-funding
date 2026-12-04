@@ -17,7 +17,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample, csv_dataset
-from inspect_ai.model import ChatMessageSystem, GenerateConfig
+from inspect_ai.model import ChatMessageSystem, GenerateConfig, ResponseSchema
 from inspect_ai.scorer import (
     Score,
     Target,
@@ -26,6 +26,7 @@ from inspect_ai.scorer import (
     stderr,
 )
 from inspect_ai.solver import TaskState, generate, solver
+from inspect_ai.util import JSONSchema
 
 from scripts.grader_prompt import USER_PROMPT_TEMPLATE, build_system_prompt, load_rubric
 from scripts.utils import parse_llm_json
@@ -352,6 +353,95 @@ def rubric_scorer():
 
 
 # ---------------------------------------------------------------------------
+# Structured output (Issue #49): opt-in response_schema
+# ---------------------------------------------------------------------------
+
+STRUCTURED_MODES: tuple[str, ...] = ("none", "codes")
+"""Values accepted by ``biomarker_grading(structured=...)``.
+
+- ``none``: no response_schema (free-text JSON, parsed by the tolerant scorer).
+- ``codes``: flat schema with only the three dimensions' code fields.
+  Which other output fields (confidence, key_phrases, reasoning) belong in the
+  schema is a pending PI decision, so no variant includes them yet.
+"""
+
+_DEFAULT_RUBRIC_PATH = Path(__file__).resolve().parent / "data" / "RUBRIC.md"
+
+
+def _enum_field(codes: set[str], nullable: bool) -> dict:
+    """String enum over ``codes`` (sorted for a deterministic schema), optionally nullable."""
+    field = {"type": "string", "enum": sorted(codes)}
+    if nullable:
+        # anyOf with a null branch rather than a type list: the form documented
+        # for OpenAI strict mode, Anthropic structured outputs and Gemini.
+        return {"anyOf": [field, {"type": "null"}]}
+    return field
+
+
+def _object(properties: dict) -> dict:
+    """Closed object: every property required, no extra keys."""
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+def build_codes_schema(rubric_path: str | Path | None = None) -> dict:
+    """Flat JSON Schema for the ``codes`` structured-output mode.
+
+    Enums are parsed from the rubric at call time via ``parse_rubric_codes``.
+    Nullability follows the current output-format prompt: Dim1 primary is
+    required; Dim1 secondary, Dim2 primary/secondary and Dim3 code may be null.
+    The Step 0 coupling (exit codes imply null Dim2/Dim3) is NOT encoded here;
+    the scorer enforces it, as before.
+    """
+    codes = parse_rubric_codes(
+        Path(rubric_path) if rubric_path else _DEFAULT_RUBRIC_PATH
+    )
+    dim1, dim2, dim3 = codes.get(1, set()), codes.get(2, set()), codes.get(3, set())
+    if not (dim1 and dim2 and dim3):
+        raise ValueError("Rubric must define codes for Dimensions 1, 2 and 3")
+    return _object(
+        {
+            "biomarker_use": _object(
+                {
+                    "primary": _enum_field(dim1, nullable=False),
+                    "secondary": _enum_field(dim1, nullable=True),
+                }
+            ),
+            "research_design": _object(
+                {
+                    "primary": _enum_field(dim2, nullable=True),
+                    "secondary": _enum_field(dim2, nullable=True),
+                }
+            ),
+            "evidence_strength": _object({"code": _enum_field(dim3, nullable=True)}),
+        }
+    )
+
+
+def build_response_schema(
+    structured: str, rubric_path: str | None = None
+) -> ResponseSchema | None:
+    """Return the ResponseSchema for a structured mode, or None for ``none``."""
+    if structured not in STRUCTURED_MODES:
+        raise ValueError(
+            f"structured must be one of {STRUCTURED_MODES}, got {structured!r}"
+        )
+    if structured == "none":
+        return None
+    return ResponseSchema(
+        name="nih_biomarker_grade_codes",
+        json_schema=JSONSchema.model_validate(build_codes_schema(rubric_path)),
+        # strict only affects OpenAI/Mistral; the schema already satisfies
+        # strict-mode rules (all properties required, closed objects).
+        strict=True,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Task 5: Task definition
 # ---------------------------------------------------------------------------
 
@@ -360,6 +450,7 @@ def rubric_scorer():
 def biomarker_grading(
     dataset_path: str = "data/pilot_sample_12IC_tiered_seed42.csv",
     rubric_path: str | None = None,
+    structured: str = "none",
 ) -> Task:
     """Inspect AI task for NIH biomarker grant classification.
 
@@ -375,7 +466,17 @@ def biomarker_grading(
         Path to the CSV file with grant data.
     rubric_path : str or None
         Path to RUBRIC.md. None uses the default location.
+    structured : str
+        ``"none"`` (default) sends no response_schema. ``"codes"`` constrains
+        output to the rubric's code enums (see ``build_codes_schema``). Any
+        non-default value is a new run condition for the manifest.
     """
+    response_schema = build_response_schema(structured, rubric_path)
+    config = (
+        GenerateConfig(response_schema=response_schema)
+        if response_schema is not None
+        else GenerateConfig()
+    )
     return Task(
         # Grants with no abstract cannot be classified from text (no quotable phrases).
         dataset=csv_dataset(
@@ -384,5 +485,5 @@ def biomarker_grading(
         ).filter(lambda s: bool((s.metadata or {}).get("has_abstract"))),
         solver=[rubric_solver(rubric_path=rubric_path), generate()],
         scorer=rubric_scorer(),
-        config=GenerateConfig(),
+        config=config,
     )
