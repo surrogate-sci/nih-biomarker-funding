@@ -122,6 +122,7 @@ gold-label calibration. See Issue #20 for full plan.
 | `scripts/sample_ic_by_year.py` | Fixed count per fiscal year for one IC, same P30 filter and abstract join (e.g. NIEHS) |
 | `scripts/build_selective_sample.py` | Gold + stratified + prior-disagreement pilot sample (PR #48, not yet on main) |
 | `scripts/analyze_eval_results.py` | Reads `.eval` logs for analysis (needs updating for zstd logs) |
+| `scripts/import_cli_results.py` | Offline import of saved CLI (Codex `exec`) grading runs into one unscored `.eval` (one sample per grant, all attempts in metadata); `--verify <eval>` re-checks against sources. Score afterwards with `inspect score ... --model mockllm/model` |
 | `scripts/legacy/` | Archived pre-Inspect scripts: `run_calibration.py`, `run_batch_grading.py`, `analyze_agreement.py`, `extract_disagreements.py` |
 | `scripts/filter_biomarker_projects.py` | Filters NIH ExPORTER CSVs by keyword term sets (core/expanded) with facility screening |
 | `scripts/keyword_terms.py` | Biomarker keyword term sets, matching logic, and facility screening (imported by filter and analysis scripts) |
