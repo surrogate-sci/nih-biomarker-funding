@@ -1,0 +1,7 @@
+{
+  "dataset": "data/fake.csv",
+  "rubric_version": "abc1234",
+  "model": "gpt-6-astra",
+  "reasoning_effort": "high",
+  "codex_version": "0.1.0-test"
+}
