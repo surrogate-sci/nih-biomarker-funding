@@ -584,3 +584,11 @@ class TestBiomarkerGrading(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNoSelfReportedConfidence(unittest.TestCase):
+    """The grader must not ask for or store model self-reported confidence."""
+
+    def test_prompt_has_no_confidence_field(self):
+        prompt = build_system_prompt(load_rubric())
+        self.assertNotIn("confidence", prompt.lower())
