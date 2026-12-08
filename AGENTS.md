@@ -70,7 +70,7 @@ RUBRIC.md ──parse_rubric_codes()──→ code enum sets (22 + 10 + 5)
               │
               ↓
         inspect_task.py
-         ├─ record_to_sample()  ← CSV (NCI/pilot/NIEHS samples, gold-labeled calibration); empty abstracts skipped
+         ├─ record_to_sample()  ← CSV (NCI/pilot/NIEHS samples, gold-labeled calibration); run stops if any abstract is missing or unusable (-T skip_unusable=true to skip them)
          ├─ rubric_solver()     ← system prompt from RUBRIC.md
          ├─ generate()          ← LLM call (model and config via CLI)
          └─ rubric_scorer()     ← tolerant JSON parse + code enum check

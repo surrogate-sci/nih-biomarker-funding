@@ -99,6 +99,7 @@ _PLACEHOLDER_ABSTRACT_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
         r"^no abstract provided\.?$",
+        r"^no abstract available\.?$",
         r"^abstract not provided\.?$",
         r"^(description \(provided by applicant\):\s*)?the description section "
         r"was not included",
@@ -126,6 +127,37 @@ def unusable_abstract_reason(abstract: str, title: str = "") -> str | None:
     if norm_title and text.casefold().rstrip(".") in norm_title:
         return "title_only"
     return None
+
+
+class UnusableAbstractsError(ValueError):
+    """Raised before a run when the dataset contains ungradable abstracts."""
+
+
+def check_abstracts(samples, skip_unusable: bool = False, show: int = 20) -> list:
+    """Return the gradable samples, or raise if any abstract is unusable.
+
+    By default a dataset with any missing, placeholder, unreadable or
+    title-only abstract stops the run before a single model call, listing the
+    grants and reasons. Pass ``skip_unusable=True`` to drop them deliberately.
+    """
+    bad = [
+        (str(s.id), (s.metadata or {}).get("abstract_unusable", "missing"))
+        for s in samples
+        if not (s.metadata or {}).get("has_abstract")
+    ]
+    if bad and not skip_unusable:
+        counts: dict[str, int] = {}
+        for _, reason in bad:
+            counts[reason] = counts.get(reason, 0) + 1
+        listed = ", ".join(f"{i} ({r})" for i, r in bad[:show])
+        more = f", and {len(bad) - show} more" if len(bad) > show else ""
+        raise UnusableAbstractsError(
+            f"{len(bad)} of {len(samples)} grants have no usable abstract "
+            f"({', '.join(f'{k}: {v}' for k, v in sorted(counts.items()))}): "
+            f"{listed}{more}. Fix the dataset, or pass "
+            "-T skip_unusable=true to skip them."
+        )
+    return [s for s in samples if (s.metadata or {}).get("has_abstract")]
 
 
 def record_to_sample(record: dict) -> Sample:
@@ -164,10 +196,10 @@ def record_to_sample(record: dict) -> Sample:
         has_text = record["HAS_ABSTRACT"] == "True"
     else:
         has_text = bool(abstract.strip())
-    unusable = unusable_abstract_reason(abstract, title) if has_text else None
-    # Graded only when the abstract carries text beyond the title: placeholder
-    # or fully unreadable abstracts leave the grader with the title alone.
-    metadata["has_abstract"] = has_text and unusable is None
+    unusable = unusable_abstract_reason(abstract, title) if has_text else "missing"
+    # Gradable only when the abstract carries text beyond the title: missing,
+    # placeholder or fully unreadable abstracts leave the grader with the title.
+    metadata["has_abstract"] = unusable is None
     if unusable:
         metadata["abstract_unusable"] = unusable
 
@@ -402,6 +434,7 @@ def rubric_scorer():
 def biomarker_grading(
     dataset_path: str = "data/pilot_sample_12IC_tiered_seed42.csv",
     rubric_path: str | None = None,
+    skip_unusable: bool = False,
 ) -> Task:
     """Inspect AI task for NIH biomarker grant classification.
 
@@ -417,13 +450,15 @@ def biomarker_grading(
         Path to the CSV file with grant data.
     rubric_path : str or None
         Path to RUBRIC.md. None uses the default location.
+    skip_unusable : bool
+        If False (default), stop before any model call when a grant has a
+        missing or unusable abstract. If True, skip those grants.
     """
+    dataset = csv_dataset(csv_file=dataset_path, sample_fields=record_to_sample)
+    keep = {s.id for s in check_abstracts(list(dataset), skip_unusable)}
     return Task(
-        # Grants with no abstract cannot be classified from text (no quotable phrases).
-        dataset=csv_dataset(
-            csv_file=dataset_path,
-            sample_fields=record_to_sample,
-        ).filter(lambda s: bool((s.metadata or {}).get("has_abstract"))),
+        # Grants with no usable abstract cannot be classified from text.
+        dataset=dataset.filter(lambda s: s.id in keep),
         solver=[rubric_solver(rubric_path=rubric_path), generate()],
         scorer=rubric_scorer(),
         config=GenerateConfig(),

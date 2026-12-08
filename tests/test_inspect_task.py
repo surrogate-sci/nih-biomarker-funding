@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from pathlib import Path
 
 from inspect_ai import Task
 from inspect_ai.dataset import Sample
@@ -559,31 +560,43 @@ class TestParseClassification(unittest.TestCase):
 class TestBiomarkerGrading(unittest.TestCase):
     """Tests for the task definition."""
 
+    @classmethod
+    def setUpClass(cls):
+        import csv
+        import tempfile
+
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.csv_path = str(Path(cls._tmp.name) / "tiny.csv")
+        with open(cls.csv_path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["APPLICATION_ID", "PROJECT_TITLE", "ABSTRACT_TEXT"])
+            w.writerow(["1", "Title", "A real abstract about tumour biomarkers."])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
     def test_returns_task_instance(self):
         """biomarker_grading() returns a Task."""
-        t = biomarker_grading()
+        t = biomarker_grading(dataset_path=self.csv_path)
         self.assertIsInstance(t, Task)
 
     def test_task_has_solver(self):
         """The task has a solver list."""
-        t = biomarker_grading()
+        t = biomarker_grading(dataset_path=self.csv_path)
         self.assertIsNotNone(t.solver)
 
     def test_task_has_scorer(self):
         """The task has a scorer."""
-        t = biomarker_grading()
+        t = biomarker_grading(dataset_path=self.csv_path)
         self.assertIsNotNone(t.scorer)
 
     def test_task_config_no_hardcoded_defaults(self):
         """The task does not hardcode temperature or max_tokens."""
-        t = biomarker_grading()
+        t = biomarker_grading(dataset_path=self.csv_path)
         # These should be None (CLI-controlled), not hardcoded values
         self.assertIsNone(t.config.temperature)
         self.assertIsNone(t.config.max_tokens)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestUnusableAbstract(unittest.TestCase):
@@ -636,3 +649,54 @@ class TestUnusableAbstract(unittest.TestCase):
     def test_scattered_unreadable_tokens_kept(self):
         s = self._sample("Biomarker [unreadable] study of tumour response " * 10)
         self.assertTrue(s.metadata["has_abstract"])
+
+    def test_no_abstract_available_placeholder(self):
+        s = self._sample("No abstract available.", HAS_ABSTRACT="True")
+        self.assertEqual(s.metadata["abstract_unusable"], "placeholder")
+
+    def test_missing_abstract_reason(self):
+        s = self._sample("")
+        self.assertFalse(s.metadata["has_abstract"])
+        self.assertEqual(s.metadata["abstract_unusable"], "missing")
+
+
+class TestCheckAbstracts(unittest.TestCase):
+    """The run stops before any model call when abstracts are unusable."""
+
+    def _samples(self):
+        rows = [
+            ("1", "A real abstract about tumour response biomarkers."),
+            ("2", "No abstract provided"),
+            ("3", ""),
+        ]
+        return [
+            record_to_sample(
+                {"APPLICATION_ID": i, "PROJECT_TITLE": "Title", "ABSTRACT_TEXT": a}
+            )
+            for i, a in rows
+        ]
+
+    def test_raises_listing_grants_and_reasons(self):
+        from inspect_task import UnusableAbstractsError, check_abstracts
+
+        with self.assertRaises(UnusableAbstractsError) as ctx:
+            check_abstracts(self._samples())
+        msg = str(ctx.exception)
+        self.assertIn("2 of 3", msg)
+        self.assertIn("2 (placeholder)", msg)
+        self.assertIn("3 (missing)", msg)
+
+    def test_skip_unusable_returns_gradable_only(self):
+        from inspect_task import check_abstracts
+
+        kept = check_abstracts(self._samples(), skip_unusable=True)
+        self.assertEqual([str(s.id) for s in kept], ["1"])
+
+    def test_clean_dataset_passes(self):
+        from inspect_task import check_abstracts
+
+        self.assertEqual(len(check_abstracts(self._samples()[:1])), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
