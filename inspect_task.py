@@ -369,7 +369,7 @@ def rubric_scorer():
 
     Produces a multi-valued Score with:
     - value: dict with ``valid_json`` (1.0/0.0) and ``valid_codes`` (1.0/0.0)
-    - metadata: dim1, dim2, dim3 codes, confidences, key_phrases, reasoning,
+    - metadata: dim1, dim2, dim3 codes, key_phrases, reasoning,
       and ``invalid_codes`` listing which dimensions had bad codes
     """
 
@@ -402,12 +402,9 @@ def rubric_scorer():
             "code_aliases_applied": parsed.get("code_aliases_applied", []),
             "dim1_primary": _null_str(dim1.get("primary")),
             "dim1_secondary": _null_str(dim1.get("secondary")),
-            "dim1_confidence": dim1.get("confidence"),
             "dim2_primary": _null_str(dim2.get("primary")),
             "dim2_secondary": _null_str(dim2.get("secondary")),
-            "dim2_confidence": _null_str(dim2.get("confidence")),
             "dim3_code": _null_str(dim3.get("code")),
-            "dim3_confidence": _null_str(dim3.get("confidence")),
             "key_phrases": parsed.get("key_phrases"),
             "reasoning": parsed.get("reasoning"),
         }

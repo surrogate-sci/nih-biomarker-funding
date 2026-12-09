@@ -119,12 +119,9 @@ def extract_scores(sample: dict) -> dict | None:
         "valid_codes": value.get("valid_codes", 0.0),
         "dim1_primary": meta.get("dim1_primary"),
         "dim1_secondary": meta.get("dim1_secondary"),
-        "dim1_confidence": meta.get("dim1_confidence"),
         "dim2_primary": meta.get("dim2_primary"),
         "dim2_secondary": meta.get("dim2_secondary"),
-        "dim2_confidence": meta.get("dim2_confidence"),
         "dim3_code": meta.get("dim3_code"),
-        "dim3_confidence": meta.get("dim3_confidence"),
         "invalid_codes": meta.get("invalid_codes", []),
         "fy": sample.get("metadata", {}).get("fy"),
         "activity": sample.get("metadata", {}).get("activity"),
@@ -201,24 +198,6 @@ def analyze_log(log: dict) -> None:
             dim3,
             f"Dimension 3 — Evidence Strength (n={len(dim3_rows)} excl. not_applicable)",
             len(dim3_rows),
-        )
-
-    # Confidence breakdown
-    for dim_label, conf_key in [
-        ("Dim1", "dim1_confidence"),
-        ("Dim2", "dim2_confidence"),
-        ("Dim3", "dim3_confidence"),
-    ]:
-        conf_rows = (
-            [r for r in rows if r["dim1_primary"] != "not_applicable"]
-            if dim_label != "Dim1"
-            else rows
-        )
-        conf = collections.Counter(r[conf_key] for r in conf_rows)
-        print_counter_table(
-            conf,
-            f"{dim_label} confidence (n={len(conf_rows)})",
-            len(conf_rows),
         )
 
     # Activity type breakdown
