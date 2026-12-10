@@ -827,3 +827,50 @@ def chart_html(chart, div_id: str) -> str:
         f'<div id="{div_id}"></div>\n<script type="text/javascript">\n'
         f'vegaEmbed("#{div_id}", {spec}, {opts}).catch(console.error);\n</script>'
     )
+
+
+# ---------------------------------------------------------------------------
+# Unit of analysis (investigation, 2026-12-10; not used by the report yet)
+# ---------------------------------------------------------------------------
+
+
+def subproject_reconciliation(records: pd.DataFrame) -> pd.DataFrame:
+    """Per award-year with sub-projects: sub-project cost sum vs parent cost.
+
+    records: COMPLETE ExPORTER project records (not the keyword-filtered
+    unified file, which holds only some of an award's sub-projects) with
+    CORE_PROJECT_NUM, FY, ACTIVITY, SUBPROJECT_ID, TOTAL_COST,
+    TOTAL_COST_SUB_PROJECT. Returns one row per (core project, FY) that has
+    sub-project records: parent_rows, sub_rows, parent_cost, sub_cost, ratio
+    (sub / parent) and match (ratio within 1% of 1).
+    """
+    r = records.assign(is_sub=records["SUBPROJECT_ID"].notna())
+    g = r.groupby(["CORE_PROJECT_NUM", "FY"]).agg(
+        activity=("ACTIVITY", "first"),
+        parent_rows=("is_sub", lambda x: int((~x).sum())),
+        sub_rows=("is_sub", "sum"),
+        parent_cost=("TOTAL_COST", "sum"),
+        sub_cost=("TOTAL_COST_SUB_PROJECT", "sum"),
+    )
+    g = g[g["sub_rows"] > 0].copy()
+    g["ratio"] = (g["sub_cost"] / g["parent_cost"]).where(g["parent_cost"] > 0)
+    g["match"] = (g["ratio"] - 1).abs() <= 0.01
+    return g.reset_index()
+
+
+def core_project_consistency(counted: pd.DataFrame) -> pd.DataFrame:
+    """One row per core project with two or more counted records.
+
+    counted: counted grants with CORE_PROJECT_NUM and is_sub (the record is a
+    sub-project) joined on. Columns: records, fiscal_years, has_sub,
+    step0_differs, dim1_differs (more than one distinct value among the core
+    project's records).
+    """
+    g = counted.groupby("CORE_PROJECT_NUM").agg(
+        records=("app_id", "size"),
+        fiscal_years=("fy", "nunique"),
+        has_sub=("is_sub", "max"),
+        step0_differs=("step0", lambda x: x.nunique() > 1),
+        dim1_differs=("dim1_primary", lambda x: x.nunique() > 1),
+    )
+    return g[g["records"] > 1].reset_index()

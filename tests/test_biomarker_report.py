@@ -347,5 +347,41 @@ class TestFamiliesAndOrder(unittest.TestCase):
         self.assertEqual(t["resolve"]["scale"]["x"], "independent")
 
 
+class TestUnitOfAnalysis(unittest.TestCase):
+    def test_subproject_reconciliation(self):
+        r = pd.DataFrame(
+            {
+                "CORE_PROJECT_NUM": ["P01A"] * 3 + ["P01B"] * 2 + ["R01C"],
+                "FY": 2020,
+                "ACTIVITY": ["P01"] * 5 + ["R01"],
+                "SUBPROJECT_ID": [None, 1, 2, None, 1, None],
+                "TOTAL_COST": [100.0, None, None, 100.0, None, 50.0],
+                "TOTAL_COST_SUB_PROJECT": [None, 60.0, 40.0, None, 30.0, None],
+            }
+        )
+        t = br.subproject_reconciliation(r).set_index("CORE_PROJECT_NUM")
+        self.assertEqual(list(t.index), ["P01A", "P01B"])  # R01C has no sub-projects
+        self.assertTrue(t.loc["P01A", "match"])
+        self.assertAlmostEqual(t.loc["P01B", "ratio"], 0.3)
+        self.assertFalse(t.loc["P01B", "match"])
+
+    def test_core_project_consistency(self):
+        c = pd.DataFrame(
+            {
+                "CORE_PROJECT_NUM": ["A", "A", "B", "B", "C"],
+                "app_id": list("12345"),
+                "fy": [2020, 2021, 2020, 2020, 2020],
+                "is_sub": [False, False, True, True, False],
+                "step0": ["x", "x", "x", "y", "x"],
+                "dim1_primary": ["d", "e", "d", "d", "d"],
+            }
+        )
+        t = br.core_project_consistency(c).set_index("CORE_PROJECT_NUM")
+        self.assertEqual(list(t.index), ["A", "B"])
+        self.assertFalse(t.loc["A", "step0_differs"])
+        self.assertTrue(t.loc["A", "dim1_differs"])
+        self.assertTrue(t.loc["B", "step0_differs"])
+
+
 if __name__ == "__main__":
     unittest.main()
