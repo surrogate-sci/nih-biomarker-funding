@@ -92,6 +92,74 @@ _INPUT_TEMPLATE = USER_PROMPT_TEMPLATE
 # ---------------------------------------------------------------------------
 
 
+# Abstract text that RePORTER stores in place of a missing abstract. Matched
+# case-insensitively after removing "[unreadable]" tokens and collapsing
+# whitespace. Found in data/pilot_sample_12IC_tiered_seed42.csv (Dec 2026).
+_PLACEHOLDER_ABSTRACT_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"^no abstract provided\.?$",
+        r"^no abstract available\.?$",
+        r"^abstract not provided\.?$",
+        r"^(description \(provided by applicant\):\s*)?the description section "
+        r"was not included",
+        r"^the abstract of the funded parent award is contained in",
+    )
+]
+_UNREADABLE_TOKEN = re.compile(r"\[unreadable\]", re.IGNORECASE)
+
+
+def unusable_abstract_reason(abstract: str, title: str = "") -> str | None:
+    """Return why an abstract cannot be graded, or None if it can.
+
+    - ``"empty"``: no text, or only "[unreadable]" tokens (garbled source text)
+    - ``"placeholder"``: a RePORTER stand-in such as "No abstract provided"
+    - ``"title_only"``: the abstract only repeats (part of) the title
+
+    Short but genuine abstracts are kept: length alone is not a criterion.
+    """
+    text = " ".join(_UNREADABLE_TOKEN.sub(" ", abstract or "").split())
+    if not text:
+        return "empty"
+    if any(p.search(text) for p in _PLACEHOLDER_ABSTRACT_PATTERNS):
+        return "placeholder"
+    norm_title = " ".join((title or "").split()).casefold()
+    if norm_title and text.casefold().rstrip(".") in norm_title:
+        return "title_only"
+    return None
+
+
+class UnusableAbstractsError(ValueError):
+    """Raised before a run when the dataset contains ungradable abstracts."""
+
+
+def check_abstracts(samples, skip_unusable: bool = False, show: int = 20) -> list:
+    """Return the gradable samples, or raise if any abstract is unusable.
+
+    By default a dataset with any missing, placeholder, unreadable or
+    title-only abstract stops the run before a single model call, listing the
+    grants and reasons. Pass ``skip_unusable=True`` to drop them deliberately.
+    """
+    bad = [
+        (str(s.id), (s.metadata or {}).get("abstract_unusable", "missing"))
+        for s in samples
+        if not (s.metadata or {}).get("has_abstract")
+    ]
+    if bad and not skip_unusable:
+        counts: dict[str, int] = {}
+        for _, reason in bad:
+            counts[reason] = counts.get(reason, 0) + 1
+        listed = ", ".join(f"{i} ({r})" for i, r in bad[:show])
+        more = f", and {len(bad) - show} more" if len(bad) > show else ""
+        raise UnusableAbstractsError(
+            f"{len(bad)} of {len(samples)} grants have no usable abstract "
+            f"({', '.join(f'{k}: {v}' for k, v in sorted(counts.items()))}): "
+            f"{listed}{more}. Fix the dataset, or pass "
+            "-T skip_unusable=true to skip them."
+        )
+    return [s for s in samples if (s.metadata or {}).get("has_abstract")]
+
+
 def record_to_sample(record: dict) -> Sample:
     """Convert a CSV row to an Inspect Sample.
 
@@ -125,9 +193,15 @@ def record_to_sample(record: dict) -> Sample:
     if record.get("MATCHED_TERMS"):
         metadata["matched_terms"] = record["MATCHED_TERMS"]
     if "HAS_ABSTRACT" in record:
-        metadata["has_abstract"] = record["HAS_ABSTRACT"] == "True"
+        has_text = record["HAS_ABSTRACT"] == "True"
     else:
-        metadata["has_abstract"] = bool(abstract.strip())
+        has_text = bool(abstract.strip())
+    unusable = unusable_abstract_reason(abstract, title) if has_text else "missing"
+    # Gradable only when the abstract carries text beyond the title: missing,
+    # placeholder or fully unreadable abstracts leave the grader with the title.
+    metadata["has_abstract"] = unusable is None
+    if unusable:
+        metadata["abstract_unusable"] = unusable
 
     # Gold labels: if the CSV has GOLD_DIM1/DIM2/DIM3 columns, pack them into
     # Sample.target so reference-based scorers can compare against expert labels.
@@ -360,6 +434,7 @@ def rubric_scorer():
 def biomarker_grading(
     dataset_path: str = "data/pilot_sample_12IC_tiered_seed42.csv",
     rubric_path: str | None = None,
+    skip_unusable: bool = False,
 ) -> Task:
     """Inspect AI task for NIH biomarker grant classification.
 
@@ -375,13 +450,15 @@ def biomarker_grading(
         Path to the CSV file with grant data.
     rubric_path : str or None
         Path to RUBRIC.md. None uses the default location.
+    skip_unusable : bool
+        If False (default), stop before any model call when a grant has a
+        missing or unusable abstract. If True, skip those grants.
     """
+    dataset = csv_dataset(csv_file=dataset_path, sample_fields=record_to_sample)
+    keep = {s.id for s in check_abstracts(list(dataset), skip_unusable)}
     return Task(
-        # Grants with no abstract cannot be classified from text (no quotable phrases).
-        dataset=csv_dataset(
-            csv_file=dataset_path,
-            sample_fields=record_to_sample,
-        ).filter(lambda s: bool((s.metadata or {}).get("has_abstract"))),
+        # Grants with no usable abstract cannot be classified from text.
+        dataset=dataset.filter(lambda s: s.id in keep),
         solver=[rubric_solver(rubric_path=rubric_path), generate()],
         scorer=rubric_scorer(),
         config=GenerateConfig(),
