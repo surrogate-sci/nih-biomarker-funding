@@ -282,5 +282,70 @@ class TestCharts(unittest.TestCase):
         self.assertIn("vegaEmbed", bundle)
 
 
+class TestFamiliesAndOrder(unittest.TestCase):
+    def test_families_follow_shared_first_word(self):
+        codes = ["a_one", "solo", "a_two", "b_only", "methods_x"]
+        fam = br.code_families(codes)
+        self.assertEqual(fam["a_one"], "a_*")
+        self.assertEqual(fam["a_two"], "a_*")
+        self.assertEqual(fam["solo"], "solo")
+        self.assertEqual(fam["b_only"], "b_only")
+        self.assertEqual(
+            br.family_order(codes, fam), ["a_*", "solo", "b_only", "methods_x"]
+        )
+        t = br.family_table(codes, fam)
+        self.assertEqual(t.loc[0, "codes"], "a_one, a_two")
+
+    def test_rubric_families(self):
+        order = br.rubric_order()
+        d1 = br.dim1_use_codes(order)
+        fam1 = br.code_families(d1)
+        multi = sorted({f for f in fam1.values() if f.endswith("_*")})
+        self.assertEqual(
+            multi, ["methods_*", "predictive_*", "prognostic_*", "stratification_*"]
+        )
+        self.assertEqual(fam1["susceptibility_risk"], "susceptibility_risk")
+        fam2 = br.code_families(order[2])
+        self.assertEqual(
+            br.family_order(order[2], fam2),
+            ["observational_*", "experimental_*", "methods_secondary_analysis"],
+        )
+
+    def test_dim3_order_keeps_rubric_order_with_unranked_last(self):
+        order = br.rubric_order()
+        d3 = br.dim3_order(order)
+        self.assertEqual(set(d3), set(order[3]))
+        self.assertEqual(d3[-1], "methods_for_causal")
+        ranked = [c for c in order[3] if c not in br.DIM3_UNRANKED]
+        self.assertEqual(d3[: len(ranked)], ranked)
+
+    def test_add_families(self):
+        g = br.add_families(_toy(), br.rubric_order()).set_index("app_id")
+        self.assertEqual(g.loc["1", "dim1_family"], "diagnostic")
+        self.assertEqual(g.loc["1", "dim2_family"], "observational_*")
+        self.assertEqual(g.loc["2", "dim1_family"], "")  # Step 0 exit
+
+    def test_dollar_bars_and_incomplete_trend_grid(self):
+        g = _toy()
+        past = g[g.past_step0]
+        d1 = ["diagnostic", "monitoring", "safety"]
+        spec = br.dollar_bars(
+            br.cell_table(past, {"dim1_primary": d1}),
+            "dim1_primary",
+            d1,
+            COLORS,
+            "Dim 1",
+        ).to_dict()
+        self.assertTrue(
+            any(
+                "sum" in str(t.get("aggregate", ""))
+                for t in spec["layer"][0]["transform"]
+            )
+        )
+        c = br.cell_table(past, {"dim1_primary": d1}, by=("institute", "period"))
+        t = br.trend(c, "dim1_primary", d1, COLORS, "Dim 1", columns=2).to_dict()
+        self.assertEqual(t["resolve"]["scale"]["x"], "independent")
+
+
 if __name__ == "__main__":
     unittest.main()

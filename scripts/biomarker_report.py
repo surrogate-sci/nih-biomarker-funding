@@ -86,6 +86,46 @@ def dim1_use_codes(order: dict[int, list[str]]) -> list[str]:
     return [c for c in order[1] if c not in gr.NULL_DIM23]
 
 
+def code_families(codes: list[str]) -> dict[str, str]:
+    """Code -> family, from the code names RUBRIC.md gives.
+
+    RUBRIC.md has no family headings inside a dimension, so the only grouping
+    it carries is the shared first word of its code names (``prognostic_risk``,
+    ``prognostic_efficacy``, ...). Codes whose first word is shared by two or
+    more codes of the dimension form the family ``<word>_*``; every other code
+    is its own family, under its own name.
+    """
+    first = [c.split("_")[0] for c in codes]
+    return {c: (f"{w}_*" if first.count(w) > 1 else c) for c, w in zip(codes, first)}
+
+
+def family_order(codes: list[str], families: dict[str, str]) -> list[str]:
+    """Families in the order their first code appears in RUBRIC.md."""
+    return list(dict.fromkeys(families[c] for c in codes))
+
+
+def family_table(codes: list[str], families: dict[str, str]) -> pd.DataFrame:
+    """The mapping as a small table: one row per family, with its codes."""
+    rows = [
+        (f, ", ".join(c for c in codes if families[c] == f))
+        for f in family_order(codes, families)
+    ]
+    return pd.DataFrame(rows, columns=["family", "codes"])
+
+
+# Dimension 3 is read weak -> strong (Manjari, 2026-12-10) in RUBRIC.md's
+# listing order. ``methods_for_causal`` is defined there as a methodological
+# contribution, "not direct validation of a specific biomarker", so it has no
+# clear place on that scale: it is shown last and labelled as not ranked.
+DIM3_UNRANKED = ("methods_for_causal",)
+
+
+def dim3_order(order: dict[int, list[str]]) -> list[str]:
+    """Dimension 3 codes weak -> strong, unranked codes last."""
+    ranked = [c for c in order[3] if c not in DIM3_UNRANKED]
+    return ranked + [c for c in order[3] if c in DIM3_UNRANKED]
+
+
 # ---------------------------------------------------------------------------
 # Sampling design: pools, expected cell sizes, weights
 # ---------------------------------------------------------------------------
@@ -230,6 +270,16 @@ def assemble_grants(
 
     ics = sorted(g["ic"].unique())
     return add_weights(g, stratum_pools(unified, ics))
+
+
+def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFrame:
+    """Add ``dim1_family`` and ``dim2_family`` (empty where there is no code)."""
+    g = grants.copy()
+    g["dim1_family"] = (
+        g["dim1_primary"].map(code_families(dim1_use_codes(order))).fillna("")
+    )
+    g["dim2_family"] = g["dim2_primary"].map(code_families(order[2])).fillna("")
+    return g
 
 
 def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
@@ -590,9 +640,92 @@ def trend(
     chart = _share_pipeline(
         chart, ["institute", "period", code], ["institute", "period"], min_denom
     ).add_params(*params)
+    resolve = {}
     if independent_y:
-        chart = chart.resolve_scale(y="independent")
-    return chart
+        resolve["y"] = "independent"
+    if len(order) % columns:
+        # a shared x axis would draw a stray axis under each empty grid slot
+        resolve["x"] = "independent"
+    return chart.resolve_scale(**resolve) if resolve else chart
+
+
+_USD = (
+    "datum.usd >= 1e9 ? '$' + format(datum.usd / 1e9, '.2f') + 'B' : "
+    "'$' + format(datum.usd / 1e6, ',.0f') + 'M'"
+)
+_USD_AXIS = (
+    "datum.value >= 1e9 ? '$' + format(datum.value / 1e9, '.1f') + 'B' : "
+    "'$' + format(datum.value / 1e6, ',.0f') + 'M'"
+)
+
+
+def dollar_bars(
+    cells: pd.DataFrame,
+    code: str,
+    order: list[str],
+    colors: dict[str, str],
+    code_title: str,
+    min_denom: int = MIN_DENOM,
+    width: int = 520,
+):
+    """Estimated dollars per code: sum of weight x cost, one bar per code.
+
+    Controls: institute (default: pooled) and fiscal-year range; the amounts
+    are totals over the selected years. Hover gives the amount, its share of
+    the institute's dollars and the raw n. Pooled bars are PLACEHOLDER_GREY,
+    an institute's bars take its colour.
+    """
+    alt = _alt()
+    institutes = [i for i in colors if i in set(cells["institute"])]
+    lo, hi = _year_params(alt, int(cells["fy"].min()), int(cells["fy"].max()))
+    inst = _institute_param(alt, institutes, POOLED, "Institute: ")
+    base = (
+        alt.Chart(cells)
+        .transform_filter(
+            "datum.fy >= fy_from && datum.fy <= fy_to && datum.institute == inst"
+        )
+        .transform_aggregate(usd="sum(wd)", n="sum(n)", groupby=["institute", code])
+        .transform_joinaggregate(
+            usd_tot="sum(usd)", n_tot="sum(n)", groupby=["institute"]
+        )
+        .transform_filter(f"datum.n_tot >= {min_denom} && datum.usd_tot > 0")
+        .transform_calculate(share="datum.usd / datum.usd_tot", label=_USD)
+    )
+    enc = base.encode(
+        y=alt.Y(
+            f"{code}:N",
+            sort=order,
+            title=None,
+            scale=alt.Scale(domain=order),
+            axis=alt.Axis(labelLimit=260),
+        ),
+        x=alt.X(
+            "usd:Q",
+            title="Estimated total cost, nominal dollars",
+            axis=alt.Axis(labelExpr=_USD_AXIS, tickCount=6),
+        ),
+        tooltip=[
+            alt.Tooltip("institute:N", title="Institute"),
+            alt.Tooltip(f"{code}:N", title=code_title),
+            alt.Tooltip("label:N", title="Estimated total cost"),
+            alt.Tooltip("share:Q", title="Share of these dollars", format=".1%"),
+            alt.Tooltip("n:Q", title="Graded grants in this bar (raw n)", format=","),
+            alt.Tooltip(
+                "n_tot:Q", title="Graded grants, all codes (raw n)", format=","
+            ),
+        ],
+    )
+    bars = enc.mark_bar().encode(
+        color=alt.Color(
+            "institute:N", scale=_institute_scale(alt, institutes, colors), legend=None
+        )
+    )
+    text = enc.mark_text(align="left", dx=4, fontSize=10).encode(text="label:N")
+    return (
+        alt.layer(bars, text)
+        .add_params(lo, hi, inst)
+        .properties(width=width, height=alt.Step(22), title=_title(alt, code_title))
+    )
 
 
 def cross_matrix(
@@ -627,7 +760,8 @@ def cross_matrix(
         y=alt.Y(
             f"{row}:N",
             sort=row_order,
-            title=row_title,
+            # a vertical title is longer than a short matrix is tall
+            title=row_title if len(row_order) >= 8 else None,
             scale=alt.Scale(domain=row_order),
             axis=alt.Axis(labelLimit=260, grid=True),
         ),
