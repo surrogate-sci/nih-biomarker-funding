@@ -83,6 +83,14 @@ A_KW = f"{S['keyword_n']:,} ({S['keyword_n'] / S['n_grants']:.0%})"
 A_ABS = f"{S['abstract_only_n']:,} ({S['abstract_only_n'] / S['n_grants']:.0%})"
 CLIN_TAGS = ", ".join(f"*{t}*" for t in SC.utils.CLINICAL_TAGS)
 THRESH = gr.billions(SC.analyze.FUNDING_THRESHOLD, 0)
+sys.path.insert(0, str(REPO / "scripts"))
+from keyword_terms import CORE_BIOMARKER_TERMS, EXPANDED_BIOMARKER_TERMS  # noqa: E402
+
+N_CORE_TERMS = len(set(CORE_BIOMARKER_TERMS))
+N_EXP_ONLY = len(set(EXPANDED_BIOMARKER_TERMS) - set(CORE_BIOMARKER_TERMS))
+N_C2 = len(T["C2"])
+N_C3 = len(T["C3"][0].columns)
+N_PILOT_IC = len(SC.charts.PILOT_ICS)
 ```
 
 Source: `data/nih_biomarker_unified_2004-2024.csv`, loaded with `analysis/biomarker-screening/utils.py::load_dataset`. Charts C1-C6 use the tables computed by the functions in `analysis/biomarker-screening/analyze.py`, with the colors defined in `charts.py`.
@@ -132,15 +140,17 @@ tbl(t.astype({"FY": int, "grant_count": int, "core_count": int}).astype({"FY": s
 
 ## C2. Funding by institute
 
+The `{python} N_C2` institutes with the largest total cost in the dataset; all administering institutes are ranked.
+
 ```{python}
-#| fig-cap: "The twelve institutes with the largest total cost in the dataset (all administering institutes ranked)."
 show(gr.plot_top_institutes(T["C2"], PAL))
 ```
 
-## C3. Funding per year, five largest pilot institutes
+## C3. Funding per year, largest pilot institutes
+
+Lines: the `{python} N_C3` of the `{python} N_PILOT_IC` pilot institutes with the largest total cost. Band: all other institutes, pilot or not.
 
 ```{python}
-#| fig-cap: "Lines: the five of the twelve pilot institutes with the largest total cost. Band: all other institutes, pilot or not."
 show(gr.plot_institutes_by_year(T["C3"], PAL))
 ```
 
@@ -157,7 +167,7 @@ md(f"Over all years, Clinical grants account for {tot.Clinical / tot.sum():.0%} 
 
 ## C5. Core terms, clinical and research
 
-Each grant counts once for every core term it matched, so rows overlap. Terms below `{python} THRESH` total are grouped as *Other*.
+The `{python} N_CORE_TERMS` core terms. Each grant counts once for every core term it matched, so rows overlap. Terms below `{python} THRESH` total are grouped as *Other*.
 
 ```{python}
 show(gr.plot_terms_clinical_research(T["C5"], PAL, "Core terms: funding by grant category"))
@@ -181,7 +191,7 @@ tbl(term_tbl(T["C5"]))
 
 ## C6. Expanded-only terms, clinical and research
 
-The 23 expanded terms that are not core terms, counted as in C5.
+The `{python} N_EXP_ONLY` expanded terms that are not core terms, counted as in C5.
 
 ```{python}
 show(gr.plot_terms_clinical_research(T["C6"], PAL, "Expanded-only terms: funding by grant category"))
@@ -233,7 +243,7 @@ tbl(runs_table)
 opus_nci_left = int(((grades.run == "opus_nci") & (grades.status != "valid")).sum())
 ```
 
-- `opus_nci` combines the Nov 6 run with the refusal retry run of the same day; a retry grade replaces a grant only where the first run had no valid grade. `{python} opus_nci_left` grants remain without a valid grade.
+- `opus_nci` combines a run with its refusal retry run; a retry grade replaces a grant only where the first run had no valid grade. `{python} opus_nci_left` grants remain without a valid grade.
 - `astra_pilot` is the Inspect import of the Codex CLI results for the 12-institute pilot (`logs/2026-12-04_pilot-20427_codex-astra_inspect/`, see its README), which keeps one attempt per grant.
 - `astra_niehs` graded the first batch of the NIEHS queue; `{python} f"{sum(1 for _ in open(ROOT / 'logs/2026-12-08_niehs-7581_codex-astra/queue.jsonl')):,}"` grants are queued.
 
@@ -243,10 +253,12 @@ interp()
 
 # D. Grade distributions
 
-Only valid grades are counted. *Past Step 0* means the Dimension 1 primary code is not one of the two exit codes (`not_applicable`, `disease_non_biomarker`). Each run graded its own sample (Section C), so columns describe different sets of grants.
+Only valid grades on grants with a usable abstract (Section B) are counted, the same grants Section E can use. *Past Step 0* means the Dimension 1 primary code is not an exit code (`not_applicable`, `disease_non_biomarker`). Each run graded its own sample (Section C), so columns describe different sets of grants.
 
 ```{python}
-valid = gr.add_gate(grades[grades.status == "valid"])
+is_valid = grades.status == "valid"
+D_DROPPED = int((is_valid & grades.sample_id.isin(UNUSABLE)).sum())
+valid = gr.add_gate(grades[is_valid & ~grades.sample_id.isin(UNUSABLE)])
 RUN_LABEL = {k: f"{r['model']}, {gr.SAMPLES[r['sample']]['name']}" for k, r in gr.RUNS.items()}
 MODEL_OF = {k: r["model"] for k, r in gr.RUNS.items()}
 ```
@@ -263,14 +275,16 @@ show(gr.plot_share_past_gate(t, "label", "model", PAL["models"],
 
 ## Step 0 gate and Dimension 1
 
-Share of valid grants per run (columns are run keys from Section C).
+Valid grades excluded because the abstract is unusable, summed over runs: `{python} f"{D_DROPPED:,}"`.
+
+Share of grants per run (columns are run keys from Section C).
 
 ```{python}
 tbl(gr.code_distribution(valid, "gate", counts=False), index=True)
 ```
 
 ::: {.callout-tip collapse="true"}
-## Table: Dimension 1 primary code, all valid grants
+## Table: Dimension 1 primary code, all grants
 
 ```{python}
 tbl(gr.code_distribution(valid, "dim1_primary", counts=False), index=True)
@@ -313,10 +327,24 @@ tbl(ta.pivot(index="fy", columns="institute", values="cell").fillna(""), index=T
 ```
 
 ::: {.callout-tip collapse="true"}
-## Table: Dimension 1 primary code by institute
+## Tables: codes by institute
+
+Dimension 1 primary code, all grants:
 
 ```{python}
 tbl(gr.code_distribution(pv, "dim1_primary", by="institute", counts=False), index=True)
+```
+
+Dimension 2 primary code, grants past Step 0:
+
+```{python}
+tbl(gr.code_distribution(pv, "dim2_primary", by="institute", past_gate_only=True, counts=False), index=True)
+```
+
+Dimension 3, grants past Step 0:
+
+```{python}
+tbl(gr.code_distribution(pv, "dim3_code", by="institute", past_gate_only=True, counts=False), index=True)
 ```
 :::
 
@@ -379,7 +407,7 @@ def detail(key):
 
 ## Claude Opus 5.5 and GPT-6 Astra, 12-institute pilot FY2020-2024
 
-Opus side: the two Dec 7 runs (pilot non-NCI and NCI subsets, FY2020-2024) combined. Astra side: the pilot import (`astra_pilot`).
+Opus side: `opus_pilot_nonca` and `opus_pilot_ca` combined. Astra side: the pilot import (`astra_pilot`).
 
 ```{python}
 coverage("opus_astra")
@@ -411,7 +439,7 @@ tbl(gr.code_table(g.dim1_primary_a, g.dim1_primary_b, "Opus", "Astra"))
 ```
 :::
 
-## GPT-6 Astra through Pi and through Codex, 100 NCI grants
+## GPT-6 Astra through Pi and through Codex, NCI 100 sample
 
 Pi side: `astra_nci100_pi`. Codex side: the same grants' grades in the pilot import.
 
@@ -432,7 +460,7 @@ detail("pi_codex")
 
 ## Claude Opus 5.5 and Claude Sonnet 5.5, NCI v3.1
 
-Both runs from Nov 6 (`opus_nci`, `sonnet_nci`).
+Runs `opus_nci` and `sonnet_nci`.
 
 ```{python}
 coverage("opus_sonnet")

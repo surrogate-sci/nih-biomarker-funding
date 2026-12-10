@@ -295,7 +295,7 @@ def plot_top_institutes(c2: pd.DataFrame, pal: dict):
     ax.set_xlim(0, d["total_funding"].max() * 1.35)
     _usd_axis(ax.xaxis)
     ax.legend(loc="lower right", frameon=False)
-    _style(ax, "Funding by institute, FY2004-2024", "Total cost (USD)")
+    _style(ax, "Funding by institute", "Total cost (USD)")
     fig.tight_layout()
     return fig
 
@@ -324,7 +324,7 @@ def plot_institutes_by_year(c3: tuple, pal: dict):
     _usd_axis(ax.yaxis)
     _style(
         ax,
-        "Funding per fiscal year, five largest pilot institutes",
+        f"Funding per fiscal year, {len(top.columns)} largest pilot institutes",
         "Fiscal year",
         "Total cost (USD)",
     )
@@ -415,52 +415,53 @@ def plot_terms_clinical_research(cross: pd.DataFrame, pal: dict, title: str):
 # Section B: grading samples
 # ---------------------------------------------------------------------------
 
-# Paths are relative to data_root(). Descriptions restate the sampling design
-# as recorded in AGENTS.md, the sampler scripts, and each run's run.json.
+# Paths are relative to data_root(). ``design`` says how each sample was drawn
+# and names the script or file that records it; sizes, years, institutes and
+# overlaps are computed by ``sample_overview``, not written here.
 SAMPLES = {
     "pilot_12ic": dict(
         name="12-institute pilot",
         path="data/pilot_sample_12IC_tiered_seed42.csv",
-        design="Grants across 12 institutes, tiered sampling rates (5% NCI, 7% large, "
-        "10% small institutes), seed 42; P30 excluded unless NIH_SPENDING_CATS "
-        "contains 'clinical'.",
+        design="Random sample from the unified dataset, stratified by institute and year "
+        "at tiered rates per institute; P30 grants excluded unless NIH_SPENDING_CATS "
+        "contains 'clinical' (scripts/sample_grants.py).",
     ),
     "pilot_ca_fy20_24": dict(
         name="Pilot NCI subset, FY2020-2024",
         path="data/pilot_CA_fy2020-2024_n1000_seed42.csv",
-        design="1,000 NCI grants from FY2020-2024 drawn from the 12-institute pilot, seed 42.",
+        design="Random draw of NCI grants from the 12-institute pilot, recent fiscal years.",
     ),
     "pilot_nonca_fy20_24": dict(
         name="Pilot non-NCI subset, FY2020-2024",
         path="data/pilot_nonCA_fy2020-2024_n4500_seed42.csv",
-        design="4,500 non-NCI grants from FY2020-2024 drawn from the 12-institute pilot, seed 42.",
+        design="Random draw of non-NCI grants from the 12-institute pilot, recent fiscal years.",
     ),
     "nci_v31": dict(
         name="NCI v3.1",
         path="data/nci_sample_v31_seed42.csv",
-        design="The NCI (CA) grants of the 12-institute pilot.",
+        design="The NCI grants of the 12-institute pilot.",
     ),
     "nci_100": dict(
         name="NCI 100 (Pi queue)",
         path="logs/2026-12-10_nci-100_pi-astra/queue.jsonl",
-        design="100 NCI grants queued for the Pi run; all are in NCI v3.1.",
+        design="The grants queued for the Pi run, drawn from NCI v3.1.",
     ),
     "selective_v1": dict(
         name="Selective v1 (NCI)",
         path="data/selective_v1_nci.csv",
-        design="103 NCI grants: 23 gold-labeled, 50 random (seed 4242), 30 earlier "
-        "inter-model disagreements.",
+        design="NCI grants combining gold-labeled grants, a random draw, and grants on which "
+        "earlier models disagreed (column SOURCE).",
     ),
     "niehs_320": dict(
         name="NIEHS 300 + 20",
         path="data/niehs300_plus_grant_abstracts_v31.csv",
-        design="300 NIEHS grants (10 per year FY2004-2013, 20 per year FY2014-2023, "
-        "seed 42) plus 20 grants from grant_abstracts_v31.csv (column SOURCE).",
+        design="NIEHS grants drawn per fiscal year (scripts/sample_ic_by_year.py) plus "
+        "grants from grant_abstracts_v31.csv (column SOURCE).",
     ),
     "niehs_all": dict(
         name="NIEHS, all biomarker grants",
         path="data/niehs_biomarker_FY2004-2024_with_abstracts.csv",
-        design="All NIEHS grants in the unified dataset, FY2004-2024, with abstracts joined.",
+        design="All NIEHS grants in the unified dataset, with abstracts joined.",
     ),
 }
 
@@ -515,12 +516,22 @@ def abstract_status(records: list[dict], to_sample=None) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["APPLICATION_ID", "unusable"])
 
 
-def sample_overview(root: Path, samples: dict = SAMPLES, to_sample=None):
-    """One row per sample: size, institutes, years, abstract usability.
+def sample_overview(
+    root: Path, samples: dict = SAMPLES, to_sample=None, reference: str = "pilot_12ic"
+):
+    """One row per sample: size, institutes, years, overlap, abstract usability.
 
+    ``in <reference>`` counts each sample's grants that are also in the
+    ``reference`` sample. ``SOURCE`` summarises that column when present.
     Returns (overview table, {sample key: abstract_status frame}).
     """
     rows, status = [], {}
+    ref_ids: set = set()
+    if reference in samples and (Path(root) / samples[reference]["path"]).exists():
+        ref_ids = {
+            r["APPLICATION_ID"]
+            for r in read_sample(Path(root) / samples[reference]["path"])
+        }
     for key, s in samples.items():
         path = Path(root) / s["path"]
         if not path.exists():
@@ -543,6 +554,17 @@ def sample_overview(root: Path, samples: dict = SAMPLES, to_sample=None):
             "fiscal years": f"{int(fy.min())}-{int(fy.max())}"
             if fy.notna().any()
             else "",
+            f"in {samples[reference]['name']}"
+            if reference in samples
+            else "in reference": int(st["APPLICATION_ID"].isin(ref_ids).sum()),
+            "SOURCE": "; ".join(
+                f"{k}: {v}"
+                for k, v in pd.Series(
+                    [r["SOURCE"] for r in recs if r.get("SOURCE")], dtype=object
+                )
+                .value_counts()
+                .items()
+            ),
             "usable abstract": int((st["unusable"] == "").sum()),
         }
         for reason in ("missing", "empty", "placeholder", "title_only"):

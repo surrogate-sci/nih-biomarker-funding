@@ -26,11 +26,13 @@ Data and logs are read from `NIH_DATA_ROOT` if set. Otherwise they are read from
 
 ## Render
 
+Use the main checkout's `.venv` (it needs `inspect_ai`, `pandas`, `scipy`, `matplotlib`, `seaborn`, `tabulate`, `ipykernel`). From a worktree, point `QUARTO_PYTHON` at the main checkout's `.venv/bin/python`.
+
 ```sh
-MPLCONFIGDIR=$TMPDIR/mpl QUARTO_PYTHON=.venv/bin/python quarto render analysis/grading_report.qmd
+QUARTO_PYTHON=<main checkout>/.venv/bin/python quarto render analysis/grading_report.qmd
 # quick draft with fewer bootstrap replicates:
-QUARTO_PYTHON=.venv/bin/python quarto render analysis/grading_report.qmd -P n_boot:200
-python3 -m unittest tests.test_grading_report tests.test_eval_grades tests.test_agreement -v
+QUARTO_PYTHON=<main checkout>/.venv/bin/python quarto render analysis/grading_report.qmd -P n_boot:200
+<main checkout>/.venv/bin/python -m unittest tests.test_grading_report tests.test_eval_grades tests.test_agreement -v
 ```
 
 The rendered HTML and `*_files/` folders are not committed.
@@ -41,7 +43,7 @@ The rendered HTML and `*_files/` folders are not committed.
 |---|---|
 | `analysis/biomarker-screening/` | Kept. Section A imports its loader, C1-C6 functions and colors. Its own `analyze.py` and `render_summary.py` still produce its charts and summary. |
 | `analysis/agreement_opus_astra.qmd` | Superseded by Section E. Its helper functions now live in `scripts/grading_report.py`. |
-| `analysis/grades_review.qmd` | Superseded by Section D. |
+| `analysis/grades_review.qmd` | Superseded by Section D, except its Gemini 4 Neon Medium NIEHS run, which `RUNS` does not include yet. |
 | `scripts/analyze_eval_results.py` | Superseded by `scripts/eval_grades.py` (reads zstd `.eval` logs through Inspect). |
 | `scripts/legacy/analyze_agreement.py`, `extract_disagreements.py` | Superseded by Section E (archived, pre-Inspect JSONL grades). |
 | `scripts/analyze_keyword_distribution.py`, `scripts/analyze_keywords.py` | Kept: keyword-coverage and ad hoc term queries, outside the report's scope. |
