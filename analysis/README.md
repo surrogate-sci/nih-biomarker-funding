@@ -1,8 +1,35 @@
 # Analysis
 
-One report: `analysis/grading_report.qmd`. Its logic lives in tested functions in `scripts/grading_report.py`, `scripts/eval_grades.py` and `scripts/agreement.py`. The report calls those functions and formats their output.
+Three reports, kept separate:
 
-**Rule: a new analysis becomes a new section of `grading_report.qmd` or a new function in `scripts/` (with a test in `tests/`). Do not add a one-off script or a separate report.** Before adding a section, get the analysis plan approved (question, data, exclusions, metrics, outputs).
+| Report | File | Status |
+|---|---|---|
+| 1. Funding descriptives ("Table 1") of the ExPORTER grants | Sections A-B of `analysis/grading_report.qmd`; `analysis/biomarker-screening/` | Not yet split out |
+| 2. NIH biomarker report: the rubric grades of one grading run | `analysis/biomarker_report.qmd` | Built |
+| 3. LLM grading quality (runs, agreement between models) | Sections C-E of `analysis/grading_report.qmd` | Not yet split out |
+
+Report logic lives in tested functions in `scripts/` (`biomarker_report.py`, `grading_report.py`, `eval_grades.py`, `agreement.py`); the `.qmd` files call those functions and format their output.
+
+**Rule: a new analysis becomes a section of the report it belongs to, or a new function in `scripts/` (with a test in `tests/`). Do not add a one-off script.** Before adding a section, get the analysis plan approved (question, data, exclusions, metrics, outputs).
+
+## NIH biomarker report (`biomarker_report.qmd`)
+
+One report per grading run, self-contained: it names no other run, model or report. The run is the parameter `run`, a key of `RUNS` in `scripts/grading_report.py` (default `astra_pilot`). Plan: `docs/plans/2026-12-10-nih-biomarker-report.md`.
+
+- Codes are primary codes, in `data/RUBRIC.md` order, never merged.
+- Shares are weighted by institute-year sampling weights (`biomarker_report.add_weights`); `tests/test_biomarker_report.py` checks that the sampler's rule reproduces the sample's cell sizes.
+- Figures are interactive Altair charts drawn from pre-aggregated cells. Vega is inlined through `vl-convert-python`, so the HTML works without a network connection.
+- Colours come from `analysis/biomarker-screening/charts.py`. The one exception is `PLACEHOLDER_GREY` in `scripts/biomarker_report.py`, a placeholder for marks that have no colour there yet.
+
+```sh
+QUARTO_PYTHON=<main checkout>/.venv/bin/python quarto render analysis/biomarker_report.qmd \
+  -P run:astra_pilot -o nih-biomarker-report_<run log folder>.html
+<main checkout>/.venv/bin/python -m unittest tests.test_biomarker_report -v
+```
+
+Needs `altair` and `vl-convert-python` in the `.venv`, in addition to the packages listed under Render.
+
+## Grading report (`grading_report.qmd`)
 
 ## Sections
 

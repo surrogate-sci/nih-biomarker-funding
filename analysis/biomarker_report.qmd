@@ -1,0 +1,264 @@
+---
+title: "NIH biomarker report: rubric grades of NIH biomarker grants"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+    page-layout: full
+    code-fold: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| tags: [parameters]
+run = "astra_pilot"  # key in scripts/grading_report.py::RUNS; one report per run
+```
+
+```{python}
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+from IPython.display import HTML, Markdown, display
+
+HERE = Path.cwd()
+REPO = HERE.parent if HERE.name == "analysis" else HERE
+sys.path.insert(0, str(REPO))
+os.chdir(REPO)  # inspect_task reads data/RUBRIC.md relative to the repo root
+
+from scripts import biomarker_report as br  # noqa: E402
+from scripts import grading_report as gr  # noqa: E402
+
+ROOT = gr.data_root(REPO)
+SC = gr.load_screening()
+PAL = gr.palette(SC.charts)
+SPEC = gr.RUNS[run]
+SAMPLE = gr.SAMPLES[SPEC["sample"]]
+
+G = br.build_grants(ROOT, run, SC)
+ORDER = br.rubric_order()
+DIM1 = br.dim1_use_codes(ORDER)
+DIM2, DIM3 = ORDER[2], ORDER[3]
+INST = [i for i in PAL["institutes"] if i in set(G.institute)]
+CAT = {c: PAL[c] for c in ("Clinical", "Research")}
+C = G[G.counted]
+P = G[G.past_step0]
+_fig = iter(range(1, 100))
+
+
+def md(text):
+    display(Markdown(text))
+
+
+def show(chart, caption):
+    n = next(_fig)
+    display(HTML(br.chart_html(chart, f"fig{n}")))
+    md(f"**Figure {n}.** {caption}")
+
+
+def interp():
+    md("::: {.callout-note}\n## Interpretation (Manjari)\n\n*To be written.*\n:::")
+
+
+def fmt_table(df):
+    d = df.copy()
+    for c in d.columns:
+        if pd.api.types.is_integer_dtype(d[c]):
+            d[c] = d[c].map("{:,}".format)
+    display(Markdown(d.astype(str).to_markdown(index=False, disable_numparse=True)))
+
+
+N_SAMPLED = f"{len(G):,}"
+N_COUNTED = f"{len(C):,}"
+N_PAST = f"{len(P):,}"
+N_INST = len(INST)
+FY0, FY1 = int(G.fy.min()), int(G.fy.max())
+N_CELLS = G.groupby(["ic", "fy"]).ngroups
+EXP = br.expected_cell_sizes(G.groupby(["ic", "fy"], as_index=False)["pool"].first())
+N_FLOOR = int((EXP.pool * EXP.rate < br.MIN_PER_STRATUM).sum())
+RATES = ", ".join(f"{r:.0%}" for r in sorted(EXP.rate.unique()))
+W_MIN, W_MAX = C.weight.min(), C.weight.max()
+N_SUB = f"{int((G.cost_source == 'TOTAL_COST_SUB_PROJECT').sum()):,}"
+N_NOCOST = f"{int((G.cost_source == 'none').sum()):,}"
+DQ_YEARS = sorted(SC.utils.DATA_QUALITY_YEARS)
+DQ_BINS = ", ".join(sorted({br.period_label(y, FY0) for y in DQ_YEARS}))
+DQ = ", ".join(f"FY{y}" for y in DQ_YEARS)
+CLIN_TAGS = ", ".join(f"\"{t}\"" for t in SC.utils.CLINICAL_TAGS)
+
+display(HTML(br.vega_bundle_html()))
+```
+
+This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample: `{python} N_SAMPLED` grants from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`, read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
+
+Every number and figure is computed when the report renders (`analysis/biomarker_report.qmd`, functions in `scripts/biomarker_report.py`).
+
+# How to read the figures
+
+**Hover** over any point for the institute, the code, the weighted share and the raw number of graded grants behind it. Controls sit under each figure.
+
+- **Codes** are each grant's *primary* code, named and ordered as in `data/RUBRIC.md`. No codes are merged, and the order implies no ranking.
+- **Weighted shares** *(weighting pending Manjari's confirmation)*. The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. This treats sampled grants that are not counted (see the table below) as resembling the counted grants of the same institute and year. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
+- **Grants or dollars.** *Grants* gives the weighted share of grants. *Dollars* gives the weighted share of cost, in nominal dollars (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing to dollar shares.
+- **Small groups.** A point is hidden when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants under the current filters. No uncertainty intervals are drawn.
+- **Grey marks** (the pooled diamond, the pooled trend line, the circles in the matrix figures) use a placeholder grey; their colour has not been chosen yet. Institute and Clinical/Research colours are those of `analysis/biomarker-screening/charts.py`.
+
+# Grants counted
+
+```{python}
+fmt_table(br.accounting_table(G))
+```
+
+A grant is *counted* when the grader returned valid rubric codes and the abstract is usable (not missing, empty, a placeholder, or a repeat of the title). Step 0 of the rubric separates biomarker research from two exits: `disease_non_biomarker` and `not_applicable`. Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants past Step 0.
+
+# 1. Step 0: how many keyword-matched grants are biomarker research?
+
+```{python}
+step0_cells = br.cell_table(C, {"step0": br.STEP0_ORDER})
+show(
+    br.dot_plot(step0_cells, "step0", br.STEP0_ORDER, PAL["institutes"], "Step 0 outcome"),
+    f"Step 0 outcome by institute. Share of all counted grants ({N_COUNTED}) of each institute "
+    "that received each Step 0 outcome; the three shares of an institute sum to 100%. "
+    "Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
+)
+```
+
+```{python}
+step0_period = br.cell_table(C, {"step0": br.STEP0_ORDER}, by=("institute", "period"))
+show(
+    br.trend(step0_period, "step0", br.STEP0_ORDER, PAL["institutes"], "Step 0 outcome",
+             overlay=True, columns=3, panel=(250, 170)),
+    f"Step 0 outcome over time, in {br.BIN_YEARS}-fiscal-year bins. Grey line: share of counted grants, "
+    f"{br.POOLED.lower()}. Choose an institute to overlay its line. The vertical axis is the weighted share; the three panels share one scale. "
+    f"The keyword fields used to select grants have known gaps in {DQ} (bins {DQ_BINS}).",
+)
+interp()
+```
+
+# 2. Which intended biomarker uses does each institute fund?
+
+```{python}
+d1_cells = br.cell_table(P, {"dim1_primary": DIM1})
+show(
+    br.dot_plot(d1_cells, "dim1_primary", DIM1, PAL["institutes"], "Dimension 1: intended biomarker use"),
+    f"Intended biomarker use (Dimension 1 primary code) by institute. Share of each institute's grants "
+    f"past Step 0 ({N_PAST} in all). Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
+)
+interp()
+```
+
+# 3. How have the funded uses changed over time?
+
+```{python}
+d1_period = br.cell_table(P, {"dim1_primary": DIM1}, by=("institute", "period"))
+show(
+    br.trend(d1_period, "dim1_primary", DIM1, PAL["institutes"], "Dimension 1: intended biomarker use",
+             columns=4, independent_y=True),
+    f"Intended biomarker use over time, {br.POOLED.lower()}, in {br.BIN_YEARS}-fiscal-year bins. "
+    "The vertical axis is the weighted share of grants past Step 0. **Each panel has its own vertical scale**, so compare shapes across panels, "
+    "not heights; hover for values. Where a code is rare, its line rests on few grants per period (the raw n is in the hover). Institutes are not shown separately because a single institute has too few "
+    f"grants per code and period. Known keyword-field gaps: {DQ} (bins {DQ_BINS}).",
+)
+interp()
+```
+
+# 4. Which research designs are used?
+
+```{python}
+d2_cells = br.cell_table(P, {"dim2_primary": DIM2})
+show(
+    br.dot_plot(d2_cells, "dim2_primary", DIM2, PAL["institutes"], "Dimension 2: research design"),
+    "Research design (Dimension 2 primary code) by institute. Share of each institute's grants past Step 0. "
+    "Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
+)
+```
+
+```{python}
+d12 = br.cell_table(P, {"dim1_primary": DIM1, "dim2_primary": DIM2}, complete=False)
+show(
+    br.cross_matrix(d12, "dim1_primary", "dim2_primary", DIM1, DIM2,
+                    "Dimension 1: intended biomarker use", "Dimension 2: research design", INST),
+    "Research design within each intended use. Each row is one intended use; circle area and the printed number "
+    "give the share of that row's grants with each research design (rows sum to 100%; shares under 5% are not printed). "
+    f"Rows with fewer than {br.MIN_DENOM} graded grants are hidden. Controls: institute, fiscal-year range, grants or dollars.",
+)
+interp()
+```
+
+# 5. How strong is the evidence for biomarker validity?
+
+Dimension 3 rates the evidence for the *biomarker* claim, not for the treatment (RUBRIC.md, Dimension 3).
+
+```{python}
+d3_cells = br.cell_table(P, {"dim3_code": DIM3})
+show(
+    br.dot_plot(d3_cells, "dim3_code", DIM3, PAL["institutes"], "Dimension 3: evidence strength"),
+    "Evidence strength for biomarker validity (Dimension 3) by institute. Share of each institute's grants past Step 0. "
+    "Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
+)
+```
+
+```{python}
+d3_period = br.cell_table(P, {"dim3_code": DIM3}, by=("institute", "period"))
+show(
+    br.trend(d3_period, "dim3_code", DIM3, PAL["institutes"], "Dimension 3: evidence strength",
+             columns=3, independent_y=True, panel=(220, 120)),
+    f"Evidence strength over time, {br.POOLED.lower()}, in {br.BIN_YEARS}-fiscal-year bins. The vertical axis is the weighted share of grants past Step 0. "
+    "**Each panel has its own vertical scale**; hover for values. Where a code is rare, its line rests on few grants per period (the raw n is in the hover). "
+    f"Known keyword-field gaps: {DQ} (bins {DQ_BINS}).",
+)
+```
+
+```{python}
+d13 = br.cell_table(P, {"dim1_primary": DIM1, "dim3_code": DIM3}, complete=False)
+show(
+    br.cross_matrix(d13, "dim1_primary", "dim3_code", DIM1, DIM3,
+                    "Dimension 1: intended biomarker use", "Dimension 3: evidence strength", INST),
+    "Evidence strength within each intended use. Each row is one intended use; circle area and the printed number "
+    "give the share of that row's grants with each evidence-strength code (rows sum to 100%; shares under 5% are not printed). "
+    f"Rows with fewer than {br.MIN_DENOM} graded grants are hidden. Controls: institute, fiscal-year range, grants or dollars.",
+)
+interp()
+```
+
+# 6. Does an experimental design come with evidence for the biomarker itself?
+
+RUBRIC.md separates the two: "RCT ≠ Biomarker Validation". A study can be a randomized trial while the evidence for the biomarker's validity is rated `experimental_weak` or `correlational`.
+
+```{python}
+d23 = br.cell_table(P, {"dim2_primary": DIM2, "dim3_code": DIM3}, complete=False)
+show(
+    br.cross_matrix(d23, "dim2_primary", "dim3_code", DIM2, DIM3,
+                    "Dimension 2: research design", "Dimension 3: evidence strength", INST),
+    "Evidence strength within each research design. Each row is one research design; circle area and the printed number "
+    "give the share of that row's grants with each evidence-strength code (rows sum to 100%; shares under 5% are not printed). "
+    f"Rows with fewer than {br.MIN_DENOM} graded grants are hidden. Controls: institute, fiscal-year range, grants or dollars.",
+)
+interp()
+```
+
+# 7. Do clinical and research grants differ?
+
+A grant is *Clinical* if its `NIH_SPENDING_CATS` contains any of `{python} CLIN_TAGS`, and *Research* otherwise (`analysis/biomarker-screening/utils.py`). Shares are within each category.
+
+```{python}
+CATX = {"category": list(CAT)}
+for frame, col, order, title, denom in (
+    (C, "step0", br.STEP0_ORDER, "Step 0 outcome", "counted grants"),
+    (P, "dim1_primary", DIM1, "Dimension 1: intended biomarker use", "grants past Step 0"),
+    (P, "dim2_primary", DIM2, "Dimension 2: research design", "grants past Step 0"),
+    (P, "dim3_code", DIM3, "Dimension 3: evidence strength", "grants past Step 0"),
+):
+    cells = br.cell_table(frame, {col: order}, extra=CATX)
+    show(
+        br.category_dot_plot(cells, col, order, CAT, title, INST),
+        f"{title.split(': ')[-1].capitalize()}, Clinical and Research grants. Share of each category's {denom}. "
+        "Controls: institute, fiscal-year range, grants or dollars.",
+    )
+interp()
+```
