@@ -70,6 +70,8 @@ def sample_rows(rows: list[dict], n: int, seed: int) -> list[dict]:
     for r in rows:
         by_fy[r["FY"]].append(r)
     years = sorted(by_fy)
+    if n < len(years):
+        raise ValueError(f"--n {n} is smaller than the {len(years)} fiscal years")
     base, extra = divmod(n, len(years))
     rng = random.Random(seed)
     out = []
@@ -95,6 +97,8 @@ def attach_bulk_text(rows: list[dict], abs_dir: Path | None) -> None:
         if not zip_path.exists():
             sys.exit(f"abstract zip missing: {zip_path}")
         texts = load_abstracts_for_year(fy, abs_dir)
+        if not texts:
+            sys.exit(f"no abstracts read from {zip_path}")
         for r in rows:
             if r["FY"] == fy:
                 r["ABSTRACT_TEXT"] = texts.get(r["APPLICATION_ID"], "")

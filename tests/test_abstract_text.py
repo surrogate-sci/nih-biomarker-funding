@@ -217,6 +217,20 @@ class TestCompareScript(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cas.attach_bulk_text([{"APPLICATION_ID": "1", "FY": 2009}], self.tmp)
 
+    def test_zip_without_abstracts_stops(self):
+        with zipfile.ZipFile(self.tmp / "RePORTER_PRJABS_C_FY2009.zip", "w") as z:
+            z.writestr("readme.txt", "no csv")
+        with self.assertRaises(SystemExit):
+            cas.attach_bulk_text([{"APPLICATION_ID": "1", "FY": 2009}], self.tmp)
+
+    def test_n_smaller_than_years_rejected(self):
+        rows = [
+            {"APPLICATION_ID": "1", "FY": 2004},
+            {"APPLICATION_ID": "2", "FY": 2005},
+        ]
+        with self.assertRaises(ValueError):
+            cas.sample_rows(rows, 1, seed=0)
+
     def test_placeholder_in_bulk(self):
         row = {"APPLICATION_ID": "1", "FY": 2008, "PROJECT_TITLE": "T",
                "ABSTRACT_TEXT": "No abstract provided."}  # fmt: skip
