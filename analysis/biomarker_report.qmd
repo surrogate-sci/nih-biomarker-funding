@@ -47,32 +47,27 @@ DIM1 = br.dim1_use_codes(ORDER)
 DIM2, DIM3 = ORDER[2], br.dim3_order(ORDER)
 FAM1, FAM2 = br.code_families(DIM1), br.code_families(DIM2)
 F1, F2 = br.family_order(DIM1, FAM1), br.family_order(DIM2, FAM2)
-D1T, D1FT = "Dimension 1: intended biomarker use", "Dimension 1: intended biomarker use, code families"
-D2T, D2FT = "Dimension 2: research design", "Dimension 2: research design, code families"
-D3T = "Dimension 3: evidence strength, weak → strong (" + ", ".join(br.DIM3_UNRANKED) + " not ranked)"
 INST = [i for i in PAL["institutes"] if i in set(G.institute)]
 CAT = {c: PAL[c] for c in ("Clinical", "Research")}
 C = G[G.counted]
 P = G[G.past_step0]
-_fig = iter(range(1, 100))
+INST_COLORS = {i: PAL["institutes"][i] for i in INST}
+INST_LABELS = {SC.charts.IC_CODE_TO_NAME[c]: SC.charts.IC_LABELS[c] for c in SC.charts.PILOT_ICS}
+FIGS = br.build_figures(G, ORDER, INST_COLORS, INST_LABELS, CAT, PAL["core"])
+NUM = {f["id"]: i for i, f in enumerate(FIGS, 1)}
 
 
 def md(text):
     display(Markdown(text))
 
 
-_n = 0
-
-
-def show(chart, caption, part=""):
-    """Draw a figure. part "a"/"b": two views of one figure (families, full codes)."""
-    global _n
-    if part != "b":
-        _n = next(_fig)
-    display(HTML(br.chart_html(chart, f"fig{_n}{part}")))
-    if "fewer than" not in caption:
-        caption += f" A point is hidden when its denominator has fewer than {br.MIN_DENOM} graded grants."
-    md(f"**Figure {_n}{part}.** {caption}")
+def show(*ids, extra=""):
+    """Draw figures by id, each followed by its notes line."""
+    for fid in ids:
+        f = next(x for x in FIGS if x["id"] == fid)
+        display(HTML(br.chart_html(f["chart"], f"fig-{fid}")))
+        notes = " ".join(x for x in (f["notes"], extra) if x)
+        display(HTML(f'<p class="fig-notes"><strong>Figure {NUM[fid]}.</strong> {notes}</p>'))
 
 
 def interp():
@@ -114,15 +109,92 @@ Every number and figure is computed when the report renders (`analysis/biomarker
 
 # How to read the figures
 
-**Hover** over any point for the institute, the code, the weighted share and the raw number of graded grants behind it. Controls sit under each figure.
+Every figure shows all of its numbers at once; there are no filters. **Hover** over a bar, cell or point for the rubric code, the weighted share and the raw number of graded grants behind it.
 
-- **Codes** are each grant's *primary* code, named and ordered as in `data/RUBRIC.md`.
-- **Code families.** Figures on Dimensions 1 and 2 have two tabs: *Code families* and *Full codes*. `data/RUBRIC.md` has no family headings, so families follow its code names: codes that share their first word form a family (written `prognostic_*`), and every other code stands alone under its own name. The mapping is listed below.
-- **Dimension 3 is ordered weak → strong**, in the order `data/RUBRIC.md` lists its codes: `{python} " → ".join(c for c in DIM3 if c not in br.DIM3_UNRANKED)`. `{python} ", ".join(br.DIM3_UNRANKED)` is shown last and is not ranked: the rubric defines it as a methodological contribution, "not direct validation of a specific biomarker". No colour ramp is used for this order, because `charts.py` defines none.
-- **Weighted shares.** The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. Grants that are not counted (see the table below) are dropped and carry no weight. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
-- **Grants or dollars.** *Grants* gives the weighted share of grants. *Dollars* gives the weighted share of cost, in nominal dollars (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing to dollar shares. Open issue: some awards have both a parent record with `TOTAL_COST` and sub-project records in the dataset, so sub-project dollars can be counted twice.
-- **Small groups.** A point is hidden when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants under the current filters. No uncertainty intervals are drawn.
-- **Grey marks** (the pooled diamond, the pooled trend line, the circles in the matrix figures) use a placeholder grey; their colour has not been chosen yet. Institute and Clinical/Research colours are those of `analysis/biomarker-screening/charts.py`.
+- **Labels.** Figures use plain-English labels for the rubric's codes (for example "Prognostic: risk" for `prognostic_risk`). The labels follow the code names in `data/RUBRIC.md`; the full list is in the appendix.
+- **Code families.** The main figures group the codes of Dimensions 1 and 2 into families. `data/RUBRIC.md` has no family headings, so families follow its code names: codes that share their first word form a family (for example the three `prognostic_` codes), and every other code stands alone. The appendix repeats the main tables with every code.
+- **Order.** Institutes always appear in the same order. Codes appear in the order of `data/RUBRIC.md`. Dimension 3 runs weak to strong: `{python} " → ".join(br.label(c) for c in DIM3 if c not in br.DIM3_UNRANKED)`. "`{python} br.label(br.DIM3_UNRANKED[0])`" is shown last and is not ranked: the rubric defines it as a methodological contribution, "not direct validation of a specific biomarker".
+- **Weighted shares.** The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
+- **Dollars** are nominal (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing. Open issue: some awards have both a parent record with `TOTAL_COST` and sub-project records in the dataset, so sub-project dollars can be counted twice.
+- **Small groups.** A share is not shown when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants. No uncertainty intervals are drawn.
+- **Grey** is a placeholder: table shading, single-series bars and lines, and the two Step 0 exits use it until colours are chosen. Institute and Clinical/Research colours and the blue of "Biomarker research" come from `analysis/biomarker-screening/charts.py`.
+
+# Grants counted
+
+```{python}
+fmt_table(br.accounting_table(G))
+```
+
+**Grants without a usable abstract are dropped from every count and share in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A grant is *counted* when its abstract is usable and the grader returned valid rubric codes. Step 0 of the rubric separates biomarker research from two exits: `disease_non_biomarker` and `not_applicable`. Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants graded as biomarker research.
+
+# 1. How many keyword-matched grants are biomarker research?
+
+```{python}
+show("step0_by_institute")
+show("step0_over_time", extra=f"The keyword fields used to select grants have known gaps in {DQ} (periods {DQ_BINS}).")
+interp()
+```
+
+# 2. Which intended biomarker uses are funded?
+
+```{python}
+show("dim1_by_institute")
+interp()
+```
+
+# 3. How many dollars go to each intended use?
+
+```{python}
+show("dim1_dollars", "dim1_dollars_by_institute")
+interp()
+```
+
+# 4. How has the mix of intended uses changed?
+
+```{python}
+show("dim1_over_time", extra=f"The keyword fields used to select grants have known gaps in {DQ} (periods {DQ_BINS}).")
+interp()
+```
+
+# 5. Which research designs are used, and for which uses?
+
+```{python}
+show("dim2_by_institute", "dim1_by_dim2")
+interp()
+```
+
+# 6. How strong is the evidence for biomarker validity?
+
+```{python}
+show("dim3_by_institute", "dim3_over_time", "dim1_by_dim3")
+interp()
+```
+
+# 7. Does an experimental design mean strong evidence for the biomarker?
+
+`data/RUBRIC.md` grades the design of the study and the evidence for the biomarker separately: "It is possible for the study to be an RCT and for the strength of evidence for the biomarker validity to be poor."
+
+```{python}
+show("dim2_by_dim3")
+interp()
+```
+
+# 8. Do Clinical and Research grants differ?
+
+Grant category follows `analysis/biomarker-screening/utils.py`: a grant is *Clinical* when its NIH spending categories include one of `{python} CLIN_TAGS`, and *Research* otherwise.
+
+```{python}
+show("clinical_vs_research")
+interp()
+```
+
+# Appendix: full rubric codes
+
+The same tables as above, with every code instead of code families.
+
+```{python}
+show(*[f["id"] for f in FIGS if f["section"] == "appendix"])
+```
 
 ## Code families
 
@@ -138,313 +210,8 @@ Dimension 2 (research design):
 fmt_table(br.family_table(DIM2, FAM2))
 ```
 
-# Grants counted
+## Labels used in the figures
 
 ```{python}
-fmt_table(br.accounting_table(G))
-```
-
-**Grants without a usable abstract are dropped from every count and share in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A grant is *counted* when its abstract is usable and the grader returned valid rubric codes. Step 0 of the rubric separates biomarker research from two exits: `disease_non_biomarker` and `not_applicable`. Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants past Step 0.
-
-# 1. Step 0: how many keyword-matched grants are biomarker research?
-
-```{python}
-step0_cells = br.cell_table(C, {"step0": br.STEP0_ORDER})
-show(
-    br.dot_plot(step0_cells, "step0", br.STEP0_ORDER, PAL["institutes"], "Step 0 outcome"),
-    f"Step 0 outcome by institute. Share of all counted grants ({N_COUNTED}) of each institute "
-    "that received each Step 0 outcome; the three shares of an institute sum to 100%. "
-    "Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
-)
-```
-
-```{python}
-step0_period = br.cell_table(C, {"step0": br.STEP0_ORDER}, by=("institute", "period"))
-show(
-    br.trend(step0_period, "step0", br.STEP0_ORDER, PAL["institutes"], "Step 0 outcome",
-             overlay=True, columns=3, panel=(250, 170)),
-    f"Step 0 outcome over time, in {br.BIN_YEARS}-fiscal-year bins. Grey line: share of counted grants, "
-    f"{br.POOLED.lower()}. Choose an institute to overlay its line. The vertical axis is the weighted share; the three panels share one scale. "
-    f"The keyword fields used to select grants have known gaps in {DQ} (bins {DQ_BINS}).",
-)
-interp()
-```
-
-# 2. Which intended biomarker uses does each institute fund?
-
-```{python}
-def dot_fig(col, order, title, what, part=""):
-    show(
-        br.dot_plot(br.cell_table(P, {col: order}), col, order, PAL["institutes"], title),
-        f"{what} by institute. Share of each institute's grants past Step 0 ({N_PAST} in all). "
-        "Diamond: the pooled value. Controls: fiscal-year range, grants or dollars.",
-        part,
-    )
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-dot_fig("dim1_family", F1, D1FT, "Intended biomarker use (families of Dimension 1 primary codes)", "a")
-```
-
-## Full codes
-
-```{python}
-dot_fig("dim1_primary", DIM1, D1T, "Intended biomarker use (Dimension 1 primary code)", "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 3. How many dollars go to each intended use?
-
-```{python}
-def dollar_fig(col, order, title, part=""):
-    show(
-        br.dollar_bars(br.cell_table(P, {col: order}), col, order, PAL["institutes"], title),
-        "Estimated dollars by intended biomarker use, grants past Step 0, summed over the selected fiscal years. "
-        f"**These are sample-weighted estimates for the pool of keyword-matched grants of the {N_INST} institutes "
-        "(sum of weight × cost over the graded sample), not exact totals.** Nominal dollars. Cost is `TOTAL_COST`, "
-        "or `TOTAL_COST_SUB_PROJECT` where that is missing; sub-project dollars can be counted twice when an award's "
-        "parent record is also in the dataset. Hover for the share of these dollars and the raw number of grants. "
-        f"Controls: institute, fiscal-year range. An institute is hidden when it has fewer than {br.MIN_DENOM} graded grants in the selected years.",
-        part,
-    )
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-dollar_fig("dim1_family", F1, D1FT, "a")
-```
-
-## Full codes
-
-```{python}
-dollar_fig("dim1_primary", DIM1, D1T, "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 4. How have the funded uses changed over time?
-
-```{python}
-def d1_trend(col, order, title, part=""):
-    cells = br.cell_table(P, {col: order}, by=("institute", "period"))
-    show(
-        br.trend(cells, col, order, PAL["institutes"], title, columns=4, independent_y=True),
-        f"Intended biomarker use over time, {br.POOLED.lower()}, in {br.BIN_YEARS}-fiscal-year bins. "
-        "The vertical axis is the weighted share of grants past Step 0. **Each panel has its own vertical scale**, "
-        "so compare shapes across panels, not heights; hover for values. Where a code is rare, its line rests on few "
-        "grants per period (the raw n is in the hover). Institutes are not shown separately because a single institute "
-        f"has too few grants per code and period. Known keyword-field gaps: {DQ} (bins {DQ_BINS}).",
-        part,
-    )
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-d1_trend("dim1_family", F1, D1FT, "a")
-```
-
-## Full codes
-
-```{python}
-d1_trend("dim1_primary", DIM1, D1T, "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 5. Which research designs are used?
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-dot_fig("dim2_family", F2, D2FT, "Research design (families of Dimension 2 primary codes)", "a")
-```
-
-## Full codes
-
-```{python}
-dot_fig("dim2_primary", DIM2, D2T, "Research design (Dimension 2 primary code)", "b")
-```
-
-:::
-
-```{python}
-def matrix_fig(row, rows, row_title, col, cols, col_title, what, part=""):
-    cells = br.cell_table(P, {row: rows, col: cols}, complete=False)
-    show(
-        br.cross_matrix(cells, row, col, rows, cols, row_title, col_title, INST),
-        f"{what} Circle area and the printed number give the share of each row's grants in each column "
-        "(rows sum to 100%; shares under 5% are not printed). "
-        f"Rows with fewer than {br.MIN_DENOM} graded grants are hidden. Controls: institute, fiscal-year range, grants or dollars.",
-        part,
-    )
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-matrix_fig("dim1_family", F1, D1FT, "dim2_family", F2, D2FT,
-           "Research design within each intended use. Each row is one intended-use family.", "a")
-```
-
-## Full codes
-
-```{python}
-matrix_fig("dim1_primary", DIM1, D1T, "dim2_primary", DIM2, D2T,
-           "Research design within each intended use. Each row is one intended use.", "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 6. How strong is the evidence for biomarker validity?
-
-Dimension 3 rates the evidence for the *biomarker* claim, not for the treatment (RUBRIC.md, Dimension 3). Codes run weak → strong from top to bottom (dot plot) or left to right (matrix).
-
-```{python}
-dot_fig("dim3_code", DIM3, D3T, "Evidence strength for biomarker validity (Dimension 3)")
-```
-
-```{python}
-d3_period = br.cell_table(P, {"dim3_code": DIM3}, by=("institute", "period"))
-show(
-    br.trend(d3_period, "dim3_code", DIM3, PAL["institutes"], D3T,
-             columns=3, independent_y=True, panel=(220, 120)),
-    f"Evidence strength over time, {br.POOLED.lower()}, in {br.BIN_YEARS}-fiscal-year bins. Panels run weak → strong. "
-    "The vertical axis is the weighted share of grants past Step 0. "
-    "**Each panel has its own vertical scale**; hover for values. Where a code is rare, its line rests on few grants per period (the raw n is in the hover). "
-    f"Known keyword-field gaps: {DQ} (bins {DQ_BINS}).",
-)
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-matrix_fig("dim1_family", F1, D1FT, "dim3_code", DIM3, D3T,
-           "Evidence strength within each intended use. Each row is one intended-use family.", "a")
-```
-
-## Full codes
-
-```{python}
-matrix_fig("dim1_primary", DIM1, D1T, "dim3_code", DIM3, D3T,
-           "Evidence strength within each intended use. Each row is one intended use.", "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 7. Does an experimental design come with evidence for the biomarker itself?
-
-RUBRIC.md separates the two ("RCT ≠ Biomarker Validation"): "It is possible for the study to be an RCT and for the strength of evidence for the biomarker validity to be poor."
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-matrix_fig("dim2_family", F2, D2FT, "dim3_code", DIM3, D3T,
-           "Evidence strength within each research design. Each row is one research-design family.", "a")
-```
-
-## Full codes
-
-```{python}
-matrix_fig("dim2_primary", DIM2, D2T, "dim3_code", DIM3, D3T,
-           "Evidence strength within each research design. Each row is one research design.", "b")
-```
-
-:::
-
-```{python}
-interp()
-```
-
-# 8. Do clinical and research grants differ?
-
-A grant is *Clinical* if its `NIH_SPENDING_CATS` contains any of `{python} CLIN_TAGS`, and *Research* otherwise (`analysis/biomarker-screening/utils.py`). Shares are within each category.
-
-```{python}
-def cat_fig(frame, col, order, title, what, denom, part=""):
-    cells = br.cell_table(frame, {col: order}, extra={"category": list(CAT)})
-    show(
-        br.category_dot_plot(cells, col, order, CAT, title, INST),
-        f"{what}, Clinical and Research grants. Share of each category's {denom}. "
-        "Controls: institute, fiscal-year range, grants or dollars.",
-        part,
-    )
-
-
-cat_fig(C, "step0", br.STEP0_ORDER, "Step 0 outcome", "Step 0 outcome", "counted grants")
-```
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-cat_fig(P, "dim1_family", F1, D1FT, "Intended biomarker use (families)", "grants past Step 0", "a")
-```
-
-## Full codes
-
-```{python}
-cat_fig(P, "dim1_primary", DIM1, D1T, "Intended biomarker use", "grants past Step 0", "b")
-```
-
-:::
-
-::: {.panel-tabset}
-
-## Code families
-
-```{python}
-cat_fig(P, "dim2_family", F2, D2FT, "Research design (families)", "grants past Step 0", "a")
-```
-
-## Full codes
-
-```{python}
-cat_fig(P, "dim2_primary", DIM2, D2T, "Research design", "grants past Step 0", "b")
-```
-
-:::
-
-```{python}
-cat_fig(P, "dim3_code", DIM3, D3T, "Evidence strength (weak → strong)", "grants past Step 0")
-interp()
+fmt_table(br.label_table(ORDER))
 ```

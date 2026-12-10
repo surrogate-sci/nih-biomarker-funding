@@ -181,100 +181,159 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(br.period_label(2024, 2004), "FY2022-24")
 
 
-class TestCells(unittest.TestCase):
+CATS = {"Clinical": "#D55E00", "Research": "#0072B2"}
+FULL = {"NCI": "NCI (Cancer)", "NIBIB": "NIBIB (Biomedical Imaging)"}
+
+
+def _walk(node):
+    """Every dict in a nested spec."""
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk(v)
+
+
+class _SmallDenominators(unittest.TestCase):
+    """The toy sample is tiny: lower the small-group threshold for these tests."""
+
+    min_denom = 1
+
     def setUp(self):
-        g = _toy()
-        self.past = g[g.past_step0]
-        self.codes = ["diagnostic", "monitoring", "surrogate_endpoint"]
+        self._orig = br.MIN_DENOM
+        br.MIN_DENOM = self.min_denom
+        self.order = br.rubric_order()
+        g = br.add_families(_toy(), self.order)
+        self.g, self.past = g, g[g.past_step0]
 
-    def test_cells_complete_and_pooled(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.codes})
-        self.assertEqual(len(c), 3 * 3)  # (2 institutes + pooled) x 1 year x 3 codes
-        pooled = c[c.institute == br.POOLED].set_index("dim1_primary")
-        self.assertEqual(pooled.loc["diagnostic", "w"], 4.0 + 1.5)
-        self.assertEqual(pooled.loc["diagnostic", "n"], 2)
-        self.assertEqual(pooled.loc["diagnostic", "wd"], 4.0 * 100 + 1.5 * 50)
-        self.assertEqual(pooled.loc["surrogate_endpoint", "n"], 0)
-
-    def test_incomplete_drops_empty_cells(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.codes}, complete=False)
-        self.assertTrue((c.n > 0).all())
-
-    def test_shares_are_weighted_and_hide_small_groups(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.codes})
-        orig = br.MIN_DENOM
-        try:
-            br.MIN_DENOM = 3
-            s = br.shares(c, "dim1_primary", ["institute"])
-            self.assertEqual(set(s.institute), {br.POOLED})  # institutes have n < 3
-            s = s.set_index("dim1_primary")
-            self.assertAlmostEqual(s.loc["diagnostic", "share"], 5.5 / 7.0)
-            self.assertAlmostEqual(s.loc["monitoring", "share"], 1.5 / 7.0)
-        finally:
-            br.MIN_DENOM = orig
+    def tearDown(self):
+        br.MIN_DENOM = self._orig
 
 
-class TestCharts(unittest.TestCase):
+class TestShares(_SmallDenominators):
+    min_denom = 3
+    codes = ["diagnostic", "monitoring", "surrogate_endpoint"]
+
+    def test_pooled_shares_are_weighted_and_complete(self):
+        t = br.share_table(self.past, "dim1_primary", self.codes)
+        self.assertEqual(list(t["group"].unique()), [br.POOLED])
+        t = t.set_index("dim1_primary")
+        self.assertAlmostEqual(t.loc["diagnostic", "share"], 5.5 / 7.0)
+        self.assertAlmostEqual(t.loc["monitoring", "share"], 1.5 / 7.0)
+        self.assertEqual(t.loc["surrogate_endpoint", "share"], 0.0)
+        self.assertEqual(t.loc["diagnostic", "n"], 2)
+        self.assertEqual(t.loc["diagnostic", "usd"], 4.0 * 100 + 1.5 * 50)
+        self.assertEqual(t.loc["diagnostic", "n_denom"], 3)
+
+    def test_groups_with_pooled_first_and_small_groups_hidden(self):
+        t = br.share_table(
+            self.past,
+            "dim1_primary",
+            self.codes,
+            by="institute",
+            by_order=["NCI", "NIBIB"],
+            pooled=True,
+        )
+        self.assertEqual(list(t.institute.unique()), [br.POOLED, "NCI", "NIBIB"])
+        self.assertEqual(len(t), 3 * 3)
+        small = t[t.institute != br.POOLED]
+        self.assertTrue(small["small"].all())  # 1 and 2 graded grants: fewer than 3
+        self.assertTrue(small["share"].isna().all())
+        self.assertAlmostEqual(br.share_of(t, "dim1_primary", "diagnostic"), 5.5 / 7.0)
+
+
+class TestLabels(unittest.TestCase):
+    def test_every_code_and_family_has_a_label(self):
+        order = br.rubric_order()
+        table = br.label_table(order)
+        codes = {c for d in order.values() for c in d} | {br.BIOMARKER}
+        self.assertLessEqual(codes, set(table["Rubric code"]))
+        for code, text in zip(table["Rubric code"], table["Label in the figures"]):
+            self.assertIn(code, br.LABELS)
+            self.assertNotIn("_", text)
+        self.assertEqual(br.label("prognostic_risk"), "Prognostic: risk")
+
+    def test_family_labels_state_the_number_of_codes(self):
+        order = br.rubric_order()
+        for codes in (br.dim1_use_codes(order), order[2]):
+            fam = br.code_families(codes)
+            for f in {f for f in fam.values() if f.endswith("*")}:
+                n = sum(1 for c in codes if fam[c] == f)
+                self.assertIn(f"({n} codes)", br.label(f))
+
+    def test_number_formats(self):
+        self.assertEqual(br.pct(0.564), "56%")
+        self.assertEqual(br.pct(0.004), "<1%")
+        self.assertEqual(br.pct(0), "–")
+        self.assertEqual(br.usd(16.24e9), "$16.2B")
+        self.assertEqual(br.usd(171e6), "$171M")
+
+
+class TestFigures(_SmallDenominators):
     def setUp(self):
-        g = _toy()
-        self.past = g[g.past_step0]
-        self.d1 = ["diagnostic", "monitoring"]
-        self.d2 = ["observational_cohort", "experimental_rct"]
+        super().setUp()
+        self.figs = br.build_figures(self.g, self.order, COLORS, FULL, CATS, "#0072B2")
+        self.specs = {f["id"]: f["chart"].to_dict() for f in self.figs}
 
-    def test_charts_build(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.d1})
-        br.dot_plot(c, "dim1_primary", self.d1, COLORS, "Dim 1").to_dict()
-        cc = br.cell_table(
-            self.past,
-            {"dim1_primary": self.d1},
-            extra={"category": ["Clinical", "Research"]},
-        )
-        br.category_dot_plot(
-            cc,
-            "dim1_primary",
-            self.d1,
-            {"Clinical": "#D55E00", "Research": "#0072B2"},
-            "Dim 1",
-            ["NCI", "NIBIB"],
-        ).to_dict()
-        m = br.cell_table(
-            self.past,
-            {"dim1_primary": self.d1, "dim2_primary": self.d2},
-            complete=False,
-        )
-        br.cross_matrix(
-            m,
-            "dim1_primary",
-            "dim2_primary",
-            self.d1,
-            self.d2,
-            "Dim 1",
-            "Dim 2",
-            ["NCI", "NIBIB"],
-        ).to_dict()
+    def test_every_question_has_a_figure_with_headline_and_notes(self):
+        self.assertEqual(len(self.figs), 19)
+        for f in self.figs:
+            title = self.specs[f["id"]]["title"]
+            self.assertTrue(title["text"] and title["subtitle"], f["id"])
+            self.assertTrue(f["notes"], f["id"])
 
-    def test_trend_computes_shares_before_faceting(self):
-        c = br.cell_table(
-            self.past, {"dim1_primary": self.d1}, by=("institute", "period")
-        )
-        spec = br.trend(
-            c, "dim1_primary", self.d1, COLORS, "Dim 1", overlay=True
-        ).to_dict()
-        self.assertIn("facet", spec)
-        self.assertTrue(any("joinaggregate" in t for t in spec["transform"]))
-        self.assertNotIn("transform", spec["spec"])
+    def test_nothing_is_hidden_behind_a_control(self):
+        for fid, spec in self.specs.items():
+            for node in _walk(spec):
+                self.assertNotIn("bind", node, fid)
+                self.assertNotIn("facet", node, fid)
 
-    def test_only_colors_from_palette_and_placeholder(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.d1})
-        spec = br.dot_plot(c, "dim1_primary", self.d1, COLORS, "Dim 1").to_dict()
-        rng = spec["encoding"]["color"]["scale"]["range"]
-        self.assertEqual(rng, [COLORS["NCI"], COLORS["NIBIB"], br.PLACEHOLDER_GREY])
+    def test_small_multiples_share_axes(self):
+        for fid in ("step0_over_time", "dim1_over_time", "dim3_over_time"):
+            domains = set()
+            for node in _walk(self.specs[fid]):
+                y = node.get("encoding", {}).get("y", {})
+                if y.get("field") == "share":
+                    domains.add(tuple(y["scale"]["domain"]))
+            self.assertEqual(len(domains), 1, fid)
+
+    def test_no_raw_codes_on_axes_or_legends(self):
+        codes = {c for d in self.order.values() for c in d if "_" in c}
+        for fid, spec in self.specs.items():
+            for node in _walk(spec):
+                for key in ("sort", "domain"):
+                    v = node.get(key)
+                    if isinstance(v, list):
+                        self.assertFalse(
+                            codes & {x for x in v if isinstance(x, str)}, fid
+                        )
+
+    def test_only_colors_from_palette_and_placeholders(self):
+        import re
+
+        allowed = {
+            *COLORS.values(),
+            *CATS.values(),
+            br.PLACEHOLDER_GREY,
+            br.PLACEHOLDER_GREY_LIGHT,
+            br.INK,
+            br.INK_SOFT,
+            br.GRID,
+            "#FFFFFF",
+            "#BDBDBD",
+            "#C9C9C9",
+        }
+        for fid, spec in self.specs.items():
+            spec = {k: v for k, v in spec.items() if k != "datasets"}
+            found = set(re.findall(r"#[0-9A-Fa-f]{6}", str(spec)))
+            self.assertLessEqual(
+                {c.upper() for c in found}, {c.upper() for c in allowed}, fid
+            )
 
     def test_chart_html_is_self_contained(self):
-        c = br.cell_table(self.past, {"dim1_primary": self.d1})
-        html = br.chart_html(
-            br.dot_plot(c, "dim1_primary", self.d1, COLORS, "Dim 1"), "fig1"
-        )
+        html = br.chart_html(self.figs[0]["chart"], "fig1")
         self.assertIn('vegaEmbed("#fig1"', html)
         self.assertNotIn("<script src", html)
         bundle = br.vega_bundle_html()
@@ -324,27 +383,6 @@ class TestFamiliesAndOrder(unittest.TestCase):
         self.assertEqual(g.loc["1", "dim1_family"], "diagnostic")
         self.assertEqual(g.loc["1", "dim2_family"], "observational_*")
         self.assertEqual(g.loc["2", "dim1_family"], "")  # Step 0 exit
-
-    def test_dollar_bars_and_incomplete_trend_grid(self):
-        g = _toy()
-        past = g[g.past_step0]
-        d1 = ["diagnostic", "monitoring", "safety"]
-        spec = br.dollar_bars(
-            br.cell_table(past, {"dim1_primary": d1}),
-            "dim1_primary",
-            d1,
-            COLORS,
-            "Dim 1",
-        ).to_dict()
-        self.assertTrue(
-            any(
-                "sum" in str(t.get("aggregate", ""))
-                for t in spec["layer"][0]["transform"]
-            )
-        )
-        c = br.cell_table(past, {"dim1_primary": d1}, by=("institute", "period"))
-        t = br.trend(c, "dim1_primary", d1, COLORS, "Dim 1", columns=2).to_dict()
-        self.assertEqual(t["resolve"]["scale"]["x"], "independent")
 
 
 class TestUnitOfAnalysis(unittest.TestCase):
