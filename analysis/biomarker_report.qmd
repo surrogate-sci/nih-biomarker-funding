@@ -59,6 +59,8 @@ def md(text):
 def show(chart, caption):
     n = next(_fig)
     display(HTML(br.chart_html(chart, f"fig{n}")))
+    if "fewer than" not in caption:
+        caption += f" A point is hidden when its denominator has fewer than {br.MIN_DENOM} graded grants."
     md(f"**Figure {n}.** {caption}")
 
 
@@ -75,6 +77,7 @@ def fmt_table(df):
 
 
 N_SAMPLED = f"{len(G):,}"
+N_SENT = f"{int(G.has_abstract.sum()):,}"
 N_COUNTED = f"{len(C):,}"
 N_PAST = f"{len(P):,}"
 N_INST = len(INST)
@@ -94,7 +97,7 @@ CLIN_TAGS = ", ".join(f"\"{t}\"" for t in SC.utils.CLINICAL_TAGS)
 display(HTML(br.vega_bundle_html()))
 ```
 
-This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample: `{python} N_SAMPLED` grants from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`, read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
+This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample. The sample has `{python} N_SAMPLED` grants from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`; the `{python} N_SENT` with an abstract were sent to the grader. Grades are read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
 
 Every number and figure is computed when the report renders (`analysis/biomarker_report.qmd`, functions in `scripts/biomarker_report.py`).
 
@@ -104,7 +107,7 @@ Every number and figure is computed when the report renders (`analysis/biomarker
 
 - **Codes** are each grant's *primary* code, named and ordered as in `data/RUBRIC.md`. No codes are merged, and the order implies no ranking.
 - **Weighted shares** *(weighting pending Manjari's confirmation)*. The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. This treats sampled grants that are not counted (see the table below) as resembling the counted grants of the same institute and year. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
-- **Grants or dollars.** *Grants* gives the weighted share of grants. *Dollars* gives the weighted share of cost, in nominal dollars (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing to dollar shares.
+- **Grants or dollars.** *Grants* gives the weighted share of grants. *Dollars* gives the weighted share of cost, in nominal dollars (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing to dollar shares. Open issue: some awards have both a parent record with `TOTAL_COST` and sub-project records in the dataset, so sub-project dollars can be counted twice.
 - **Small groups.** A point is hidden when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants under the current filters. No uncertainty intervals are drawn.
 - **Grey marks** (the pooled diamond, the pooled trend line, the circles in the matrix figures) use a placeholder grey; their colour has not been chosen yet. Institute and Clinical/Research colours are those of `analysis/biomarker-screening/charts.py`.
 
@@ -228,7 +231,7 @@ interp()
 
 # 6. Does an experimental design come with evidence for the biomarker itself?
 
-RUBRIC.md separates the two: "RCT ≠ Biomarker Validation". A study can be a randomized trial while the evidence for the biomarker's validity is rated `experimental_weak` or `correlational`.
+RUBRIC.md separates the two ("RCT ≠ Biomarker Validation"): "It is possible for the study to be an RCT and for the strength of evidence for the biomarker validity to be poor."
 
 ```{python}
 d23 = br.cell_table(P, {"dim2_primary": DIM2, "dim3_code": DIM3}, complete=False)
