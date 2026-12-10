@@ -9,6 +9,12 @@ Reading a large log is slow (the 20,427-grant Astra log takes minutes), so
 ``load_grades`` caches each log's table as CSV next to a fingerprint of the
 log file and reuses it until the log changes.
 
+CLI runners (Codex, Pi) write one JSON record per attempt to ``results.jsonl``
+instead of an Inspect log. ``read_results_jsonl`` turns those into the same
+columns, re-checking each grade's codes with the Inspect scorer's own code
+validation so both sources use one definition of "valid". Only grades and
+status are kept; per-call accounting fields in the records are not read.
+
     python3 scripts/eval_grades.py LOG.eval --label opus --out grades.csv
 """
 
@@ -78,6 +84,81 @@ def read_log(path: Path, label: str) -> list[dict]:
     ]
 
 
+_DIM_FIELDS = (
+    ("dim1_primary", "biomarker_use", "primary"),
+    ("dim1_secondary", "biomarker_use", "secondary"),
+    ("dim2_primary", "research_design", "primary"),
+    ("dim2_secondary", "research_design", "secondary"),
+    ("dim3_code", "evidence_strength", "code"),
+)
+
+
+def _default_validate(grade: dict) -> list[str]:
+    """Apply the Inspect scorer's code aliases and code check to ``grade``."""
+    from inspect_task import _apply_code_aliases, _validate_codes
+
+    _apply_code_aliases(grade)
+    return _validate_codes(grade)
+
+
+def row_from_jsonl(rec: dict, label: str, validate=_default_validate) -> dict:
+    """One table row from a CLI runner's ``results.jsonl`` record.
+
+    ``validate(grade) -> list of invalid dimensions`` (may rewrite aliases in
+    place). Status is ``valid`` when the runner accepted the grade and every
+    code passes ``validate``; ``invalid_codes`` when the runner accepted it but
+    a code fails, or the runner rejected it for its codes; ``timeout`` when the
+    runner recorded a timeout; ``runner_error`` for any other rejection.
+    """
+    grade = rec.get("grade") if isinstance(rec.get("grade"), dict) else None
+    error = str(rec.get("error") or "")
+    if rec.get("valid") and grade is not None:
+        grade = json.loads(json.dumps(grade))  # never mutate the caller's record
+        status = "invalid_codes" if validate(grade) else "valid"
+    elif "timeout" in error:
+        status = "timeout"
+    elif "dimension" in error.lower():
+        status = "invalid_codes"
+    else:
+        status = "runner_error"
+    row = {
+        "label": label,
+        "sample_id": str(rec.get("application_id", "")),
+        "ic": str(rec.get("ic") or ""),
+        "fy": str(rec.get("fy") or ""),
+        "status": status,
+        "stop_reason": str(rec.get("stop_reason") or ""),
+    }
+    for col, block, field in _DIM_FIELDS:
+        v = None
+        if status == "valid":
+            v = (grade.get(block) or {}).get(field)
+            if isinstance(v, str) and v.strip().lower() in {"", "null", "none"}:
+                v = None
+        row[col] = "" if v is None else str(v)
+    return row
+
+
+def read_results_jsonl(
+    path: Path, label: str, validate=_default_validate
+) -> list[dict]:
+    """Rows for a ``results.jsonl``: one per grant, latest valid attempt first.
+
+    A grant with several attempts keeps its last valid one; if none is valid,
+    its last attempt.
+    """
+    best: dict[str, dict] = {}
+    with Path(path).open() as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = row_from_jsonl(json.loads(line), label, validate)
+            prev = best.get(row["sample_id"])
+            if prev is None or row["status"] == "valid" or prev["status"] != "valid":
+                best[row["sample_id"]] = row
+    return list(best.values())
+
+
 def _fingerprint(path: Path) -> str:
     st = path.stat()
     return hashlib.sha256(
@@ -86,11 +167,14 @@ def _fingerprint(path: Path) -> str:
 
 
 def load_grades(logs: dict[str, Path], cache_dir: Path) -> list[dict]:
-    """Rows for every log in ``logs`` ({label: path}), using a CSV cache."""
+    """Rows for every log in ``logs`` ({label: path}); ``.eval`` logs use a CSV cache."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
     for label, path in logs.items():
         path = Path(path)
+        if path.suffix == ".jsonl":  # fast to read; no cache needed
+            rows.extend(read_results_jsonl(path, label))
+            continue
         cache = cache_dir / f"{label}__{_fingerprint(path)}.csv"
         if cache.exists():
             with cache.open(newline="") as f:

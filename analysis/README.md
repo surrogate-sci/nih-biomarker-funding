@@ -1,0 +1,50 @@
+# Analysis
+
+One report: `analysis/grading_report.qmd`. Its logic lives in tested functions in `scripts/grading_report.py`, `scripts/eval_grades.py` and `scripts/agreement.py`. The report calls those functions and formats their output.
+
+**Rule: a new analysis becomes a new section of `grading_report.qmd` or a new function in `scripts/` (with a test in `tests/`). Do not add a one-off script or a separate report.** Before adding a section, get the analysis plan approved (question, data, exclusions, metrics, outputs).
+
+## Sections
+
+| Section | Contents | Reads |
+|---|---|---|
+| A. Funding descriptives | Grants and total cost by fiscal year, by institute, core vs expanded terms, keyword vs abstract-only matches, clinical vs research; charts C1-C6 | `data/nih_biomarker_unified_2004-2024.csv`, via `analysis/biomarker-screening/` (`load_dataset` and the C1-C6 functions in `analyze.py`) |
+| B. Grading samples | Each sample's design, size, institutes, years, and abstract usability (`inspect_task.record_to_sample`) | Sample CSVs in `data/` listed in `SAMPLES`; the Pi run's `queue.jsonl` |
+| C. Grading runs | Which model graded which sample; valid, refused and invalid counts | Inspect `.eval` logs and CLI `results.jsonl` files listed in `RUNS`; `logs/manifest.csv` only to mark runs flagged "USE THIS" |
+| D. Grade distributions | Codes per dimension by run; pilot by institute and fiscal year | The same grades as C |
+| E. Agreement | Kappa with grant-level bootstrap CIs, companion statistics, chained agreement, for three pairs of runs | The same grades as C; abstract usability from B |
+
+Each section ends with an empty "Interpretation (Manjari)" box. Text in the report describes what is shown, and every number in it is computed.
+
+## Runs and samples
+
+`RUNS` in `scripts/grading_report.py` lists the runs the report reads. It includes every log the run log marks "USE THIS", plus any run a section needs. To add a run, add an entry there (and a sample to `SAMPLES` if it is new). The report never shows the run log's free-text `reason` column or any per-call accounting fields.
+
+## Data location
+
+Data and logs are read from `NIH_DATA_ROOT` if set. Otherwise they are read from the main checkout, the parent of `git rev-parse --git-common-dir`, so a worktree reads the main checkout's gitignored `data/` and `logs/` without copying them. Grades read from large `.eval` logs are cached in `data/derived/eval_grades/`.
+
+## Render
+
+```sh
+MPLCONFIGDIR=$TMPDIR/mpl QUARTO_PYTHON=.venv/bin/python quarto render analysis/grading_report.qmd
+# quick draft with fewer bootstrap replicates:
+QUARTO_PYTHON=.venv/bin/python quarto render analysis/grading_report.qmd -P n_boot:200
+python3 -m unittest tests.test_grading_report tests.test_eval_grades tests.test_agreement -v
+```
+
+The rendered HTML and `*_files/` folders are not committed.
+
+## Other analysis files
+
+| File | Status |
+|---|---|
+| `analysis/biomarker-screening/` | Kept. Section A imports its loader, C1-C6 functions and colors. Its own `analyze.py` and `render_summary.py` still produce its charts and summary. |
+| `analysis/agreement_opus_astra.qmd` | Superseded by Section E. Its helper functions now live in `scripts/grading_report.py`. |
+| `analysis/grades_review.qmd` | Superseded by Section D. |
+| `scripts/analyze_eval_results.py` | Superseded by `scripts/eval_grades.py` (reads zstd `.eval` logs through Inspect). |
+| `scripts/legacy/analyze_agreement.py`, `extract_disagreements.py` | Superseded by Section E (archived, pre-Inspect JSONL grades). |
+| `scripts/analyze_keyword_distribution.py`, `scripts/analyze_keywords.py` | Kept: keyword-coverage and ad hoc term queries, outside the report's scope. |
+| `scripts/generate_summary.py` (writes `data/filtered/SUMMARY.md`) | Kept: Phase 1 dataset-build summary. |
+| `scripts/plot_funding_overview.py`, `scripts/create_html_charts.py` | Candidates to retire: Section A covers the same descriptives, and `create_html_charts.py` uses Chart.js. |
+| `scripts/plot_public_figures.py` | Kept: Datawrapper public figures. |

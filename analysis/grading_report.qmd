@@ -1,0 +1,448 @@
+---
+title: "NIH biomarker grants: funding and rubric grading"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    df-print: kable
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| tags: [parameters]
+n_boot = 2000  # bootstrap replicates for kappa CIs; lower it for quick drafts
+```
+
+```{python}
+import os
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from IPython.display import Markdown, display
+
+HERE = Path.cwd()
+REPO = HERE.parent if HERE.name == "analysis" else HERE
+sys.path.insert(0, str(REPO))
+os.chdir(REPO)  # inspect_task reads data/RUBRIC.md relative to the repo root
+
+from scripts import grading_report as gr  # noqa: E402
+from scripts.eval_grades import read_results_jsonl  # noqa: E402
+
+ROOT = gr.data_root(REPO)
+SC = gr.load_screening()
+PAL = gr.palette(SC.charts)
+pd.set_option("display.max_columns", 30)
+
+
+def show(fig):
+    display(fig)
+    plt.close(fig)
+
+
+def md(text):
+    display(Markdown(text))
+
+
+def tbl(df, index=False):
+    """Show a table without the pandas row numbers (``index=True`` keeps a named index)."""
+    d = (df.reset_index() if index else df).copy()
+    for c in d.columns:
+        if pd.api.types.is_integer_dtype(d[c]):
+            d[c] = d[c].map("{:,}".format)
+    # strings are shown as computed (no re-parsing of "0.90" into 0.9)
+    display(Markdown(d.astype(str).to_markdown(index=False, disable_numparse=True)))
+
+
+def interp():
+    md("::: {.callout-note}\n## Interpretation (Manjari)\n\n*To be written.*\n:::")
+```
+
+This report is generated from code. Every number in the text is computed when the report renders. Data and logs are read from `{python} str(ROOT)` (set `NIH_DATA_ROOT` to change it). How to add to it: `analysis/README.md`.
+
+# A. Funding descriptives
+
+```{python}
+df = SC.utils.load_dataset(ROOT / "data/nih_biomarker_unified_2004-2024.csv")
+T = gr.funding_tables(df, SC.analyze)
+S = gr.funding_summary(df)
+A_N = f"{S['n_grants']:,}"
+A_YEARS = f"FY{S['fy_min']}-{S['fy_max']}"
+A_TOTAL = gr.billions(S["total_usd"])
+A_NOCOST = f"{S['missing_cost']:,}"
+A_CORE = f"{S['core_n']:,} ({S['core_share']:.0%})"
+A_CORE_USD = gr.billions(S["core_usd"])
+A_KW = f"{S['keyword_n']:,} ({S['keyword_n'] / S['n_grants']:.0%})"
+A_ABS = f"{S['abstract_only_n']:,} ({S['abstract_only_n'] / S['n_grants']:.0%})"
+CLIN_TAGS = ", ".join(f"*{t}*" for t in SC.utils.CLINICAL_TAGS)
+THRESH = gr.billions(SC.analyze.FUNDING_THRESHOLD, 0)
+```
+
+Source: `data/nih_biomarker_unified_2004-2024.csv`, loaded with `analysis/biomarker-screening/utils.py::load_dataset`. Charts C1-C6 use the tables computed by the functions in `analysis/biomarker-screening/analyze.py`, with the colors defined in `charts.py`.
+
+The dataset has `{python} A_N` grants from `{python} A_YEARS`, with total cost `{python} A_TOTAL`. `{python} A_NOCOST` grants have no `TOTAL_COST` and add nothing to the dollar totals. `{python} A_CORE` grants matched a core term (`EXPLICIT_BIOMARKER`), with total cost `{python} A_CORE_USD`. By `MATCH_SOURCE`, `{python} A_KW` grants matched in the title or keyword fields and `{python} A_ABS` matched in the abstract text only.
+
+```{python}
+tbl(pd.DataFrame([
+    {"measure": "Grants", "value": A_N},
+    {"measure": "Fiscal years", "value": A_YEARS},
+    {"measure": "Administering institutes", "value": S["n_ic"]},
+    {"measure": "Total cost", "value": A_TOTAL},
+    {"measure": "Grants without TOTAL_COST", "value": A_NOCOST},
+    {"measure": "Core-term grants", "value": A_CORE},
+    {"measure": "Core-term total cost", "value": A_CORE_USD},
+    {"measure": "Matched in title or keyword fields", "value": A_KW},
+    {"measure": "Matched in abstract text only", "value": A_ABS},
+]))
+```
+
+## C1. Funding per year, core and expanded terms
+
+```{python}
+#| fig-cap: "Core terms: grants with EXPLICIT_BIOMARKER true. Expanded terms only: all other grants."
+c1 = T["C1"]
+show(gr.plot_core_expanded_by_year(c1, PAL))
+first, last = c1.iloc[0], c1.iloc[-1]
+md(
+    f"FY{int(first.FY)}: {gr.billions(first.total_funding)} total, "
+    f"{first.core_funding / first.total_funding:.0%} core. "
+    f"FY{int(last.FY)}: {gr.billions(last.total_funding)} total, "
+    f"{last.core_funding / last.total_funding:.0%} core."
+)
+```
+
+::: {.callout-tip collapse="true"}
+## Table: funding and grants per year
+
+```{python}
+t = c1[["FY", "grant_count", "core_count", "total_funding", "core_funding"]].copy()
+t["core share of funding"] = (t.core_funding / t.total_funding).map("{:.0%}".format)
+for c in ("total_funding", "core_funding"):
+    t[c] = t[c].map(gr.billions)
+tbl(t.astype({"FY": int, "grant_count": int, "core_count": int}).astype({"FY": str}))
+```
+:::
+
+## C2. Funding by institute
+
+```{python}
+#| fig-cap: "The twelve institutes with the largest total cost in the dataset (all administering institutes ranked)."
+show(gr.plot_top_institutes(T["C2"], PAL))
+```
+
+## C3. Funding per year, five largest pilot institutes
+
+```{python}
+#| fig-cap: "Lines: the five of the twelve pilot institutes with the largest total cost. Band: all other institutes, pilot or not."
+show(gr.plot_institutes_by_year(T["C3"], PAL))
+```
+
+## C4. Funding per year, clinical and research grants
+
+A grant is *Clinical* if its `NIH_SPENDING_CATS` contains any of `{python} CLIN_TAGS`, and *Research* otherwise (`utils.grant_category`).
+
+```{python}
+c4 = T["C4"]
+show(gr.plot_clinical_research_by_year(c4, PAL))
+tot = c4.sum()
+md(f"Over all years, Clinical grants account for {tot.Clinical / tot.sum():.0%} of total cost.")
+```
+
+## C5. Core terms, clinical and research
+
+Each grant counts once for every core term it matched, so rows overlap. Terms below `{python} THRESH` total are grouped as *Other*.
+
+```{python}
+show(gr.plot_terms_clinical_research(T["C5"], PAL, "Core terms: funding by grant category"))
+```
+
+::: {.callout-tip collapse="true"}
+## Table: core terms
+
+```{python}
+def term_tbl(cross):
+    t = gr.term_table(cross)
+    for c in ("Clinical funding", "Research funding", "Total funding"):
+        t[c] = t[c].map(gr.billions)
+    t["Clinical share of funding"] = t["Clinical share of funding"].map("{:.0%}".format)
+    return t
+
+
+tbl(term_tbl(T["C5"]))
+```
+:::
+
+## C6. Expanded-only terms, clinical and research
+
+The 23 expanded terms that are not core terms, counted as in C5.
+
+```{python}
+show(gr.plot_terms_clinical_research(T["C6"], PAL, "Expanded-only terms: funding by grant category"))
+```
+
+::: {.callout-tip collapse="true"}
+## Table: expanded-only terms
+
+```{python}
+tbl(term_tbl(T["C6"]))
+```
+:::
+
+```{python}
+interp()
+```
+
+# B. Grading samples
+
+A grant's abstract is *usable* when `inspect_task.record_to_sample` marks it gradable. It is unusable when it is **missing** (`HAS_ABSTRACT` false or no text), **empty** (only "[unreadable]" tokens), a RePORTER **placeholder** ("No abstract provided" and similar), or **title_only** (repeats the title).
+
+```{python}
+overview, ABS = gr.sample_overview(ROOT)
+tbl(overview)
+UNUSABLE = set(pd.concat(ABS.values()).query("unusable != ''").APPLICATION_ID)
+```
+
+```{python}
+tbl(pd.DataFrame(
+    [{"sample": s["name"], "design": s["design"]} for s in gr.SAMPLES.values()]
+))
+```
+
+```{python}
+interp()
+```
+
+# C. Grading runs
+
+The runs below are those whose log file the run log marks as the one to use, plus the runs that Sections D and E need (column *run log: USE THIS*). The list lives in `scripts/grading_report.py::RUNS`. Grades come from Inspect `.eval` logs, or from the `results.jsonl` written by the Codex and Pi command-line runners; both are checked against the rubric's code lists with the Inspect scorer's own check.
+
+Status: **valid** (all codes in the rubric), **refused** (the model's safety filter stopped the response), **invalid_codes** (parsed, but a code is not in the rubric or Dimensions 2-3 are missing), **unparseable** (no JSON could be read).
+
+```{python}
+grades = gr.load_runs(ROOT)
+flags = gr.manifest_flags(ROOT / "logs/manifest.csv")
+runs_table = gr.run_status_table(grades, flags=flags)
+tbl(runs_table)
+opus_nci_left = int(((grades.run == "opus_nci") & (grades.status != "valid")).sum())
+```
+
+- `opus_nci` combines the Nov 6 run with the refusal retry run of the same day; a retry grade replaces a grant only where the first run had no valid grade. `{python} opus_nci_left` grants remain without a valid grade.
+- `astra_pilot` is the Inspect import of the Codex CLI results for the 12-institute pilot (`logs/2026-12-04_pilot-20427_codex-astra_inspect/`, see its README), which keeps one attempt per grant.
+- `astra_niehs` graded the first batch of the NIEHS queue; `{python} f"{sum(1 for _ in open(ROOT / 'logs/2026-12-08_niehs-7581_codex-astra/queue.jsonl')):,}"` grants are queued.
+
+```{python}
+interp()
+```
+
+# D. Grade distributions
+
+Only valid grades are counted. *Past Step 0* means the Dimension 1 primary code is not one of the two exit codes (`not_applicable`, `disease_non_biomarker`). Each run graded its own sample (Section C), so columns describe different sets of grants.
+
+```{python}
+valid = gr.add_gate(grades[grades.status == "valid"])
+RUN_LABEL = {k: f"{r['model']}, {gr.SAMPLES[r['sample']]['name']}" for k, r in gr.RUNS.items()}
+MODEL_OF = {k: r["model"] for k, r in gr.RUNS.items()}
+```
+
+## Share past Step 0, by run
+
+```{python}
+t = gr.share_past_gate(valid, "run")
+t["label"] = t.run.map(RUN_LABEL)
+t["model"] = t.run.map(MODEL_OF)
+show(gr.plot_share_past_gate(t, "label", "model", PAL["models"],
+                             "Grants with a biomarker code, by run", PAL["other"]))
+```
+
+## Step 0 gate and Dimension 1
+
+Share of valid grants per run (columns are run keys from Section C).
+
+```{python}
+tbl(gr.code_distribution(valid, "gate", counts=False), index=True)
+```
+
+::: {.callout-tip collapse="true"}
+## Table: Dimension 1 primary code, all valid grants
+
+```{python}
+tbl(gr.code_distribution(valid, "dim1_primary", counts=False), index=True)
+```
+:::
+
+## Dimension 2 primary code (grants past Step 0)
+
+```{python}
+tbl(gr.code_distribution(valid, "dim2_primary", past_gate_only=True, counts=False), index=True)
+```
+
+## Dimension 3 (grants past Step 0)
+
+```{python}
+tbl(gr.code_distribution(valid, "dim3_code", past_gate_only=True, counts=False), index=True)
+```
+
+## 12-institute pilot, by institute and fiscal year (GPT-6 Astra)
+
+The pilot sampled institutes at different rates, so shares are given within each institute and are not pooled.
+
+```{python}
+NAME = SC.charts.IC_CODE_TO_NAME
+pv = valid[valid.run == "astra_pilot"].copy()
+pv["institute"] = pv.ic.map(NAME).fillna(pv.ic)
+t = gr.share_past_gate(pv, "institute").sort_values("valid grants", ascending=False)
+show(gr.plot_share_past_gate(t, "institute", "institute", PAL["institutes"],
+                             "Grants with a biomarker code, by institute", PAL["other"]))
+```
+
+Share past Step 0 by fiscal year (rows) and institute (columns); valid grants in parentheses.
+
+```{python}
+pv["fy"] = pd.to_numeric(pv.fy, errors="coerce").astype("Int64")
+ta = gr.share_past_gate(pv, ["institute", "fy"])
+ta["cell"] = [f"{s:.0%} ({n})" for s, n in zip(ta["share past Step 0"], ta["valid grants"])]
+ta["fy"] = ta.fy.astype(str)
+tbl(ta.pivot(index="fy", columns="institute", values="cell").fillna(""), index=True)
+```
+
+::: {.callout-tip collapse="true"}
+## Table: Dimension 1 primary code by institute
+
+```{python}
+tbl(gr.code_distribution(pv, "dim1_primary", by="institute", counts=False), index=True)
+```
+:::
+
+```{python}
+interp()
+```
+
+# E. Inter-model agreement
+
+Grants enter a comparison when both runs graded them validly and the abstract is usable (Section B; `{python} len(UNUSABLE)` grants across all samples are unusable). Statistics, from `scripts/agreement.py`:
+
+- Unweighted Cohen's kappa; Dimension 3 is treated as unordered.
+- 95% percentile bootstrap CIs over grants (`{python} f"{n_boot:,}"` replicates). When a comparison spans several institutes, resampling is within institute.
+- Dimensions 1-3 are compared on grants that both runs placed past Step 0.
+- Cells with fewer than `{python} gr.MIN_N` grants are suppressed.
+
+```{python}
+PAIRS = {
+    "opus_astra": ("opus_pilot", "astra_pilot", "Claude Opus 5.5", "GPT-6 Astra (Codex)"),
+    "pi_codex": ("astra_nci100_pi", "astra_pilot", "GPT-6 Astra (Pi)", "GPT-6 Astra (Codex)"),
+    "opus_sonnet": ("opus_nci", "sonnet_nci", "Claude Opus 5.5", "Claude Sonnet 5.5"),
+}
+g2 = pd.concat([grades, gr.combine_runs(grades, ["opus_pilot_nonca", "opus_pilot_ca"], "opus_pilot")])
+P = {k: gr.pair_frame(g2, a, b, UNUSABLE) for k, (a, b, _, _) in PAIRS.items()}
+
+
+def coverage(key):
+    m, both = P[key]
+    a, b, na, nb = PAIRS[key]
+    md(f"Grants graded by both runs: **{len(m):,}**. Both valid with a usable abstract: "
+       f"**{len(both):,}**. Status counts, rows {na}, columns {nb}:")
+    tbl(pd.crosstab(m.status_a, m.status_b).rename_axis(index=na, columns=nb), index=True)
+
+
+def summary(key):
+    _, both = P[key]
+    tbl(gr.agreement_table(both, n_boot=n_boot))
+
+
+def detail(key):
+    _, both = P[key]
+    _, _, na, nb = PAIRS[key]
+    g = both[(both.gate_a == gr.BIOMARKER) & (both.gate_b == gr.BIOMARKER)]
+    rows = []
+    for name, d, col in (("Step 0 gate", both, "gate"), ("Dim 1 primary", g, "dim1_primary"),
+                         ("Dim 2 primary", g, "dim2_primary"), ("Dim 3", g, "dim3_code")):
+        c = gr.companions(d[f"{col}_a"], d[f"{col}_b"])
+        c.insert(0, "dimension", name)
+        rows.append(c)
+    tbl(pd.concat(rows, ignore_index=True))
+    jt, full = gr.joint_agreement(both, n_boot=n_boot)
+    md("Chained agreement: each stage counts only grants on which the two runs matched at every earlier stage.")
+    tbl(jt)
+    md(f"Descriptive, not chance-corrected: {full['all_match']:,} of {full['n']:,} grants "
+       f"({full['all_match'] / full['n']:.0%}) received the same primary code from both runs on every "
+       "dimension that applies (for exit-code grants, the exit code alone).")
+    md(f"Step 0 gate, counts (rows {na}, columns {nb}):")
+    tbl(gr.crosstab(both.gate_a, both.gate_b, na, nb), index=True)
+```
+
+## Claude Opus 5.5 and GPT-6 Astra, 12-institute pilot FY2020-2024
+
+Opus side: the two Dec 7 runs (pilot non-NCI and NCI subsets, FY2020-2024) combined. Astra side: the pilot import (`astra_pilot`).
+
+```{python}
+coverage("opus_astra")
+summary("opus_astra")
+```
+
+```{python}
+detail("opus_astra")
+```
+
+::: {.callout-tip collapse="true"}
+## Tables: kappa by institute
+
+```{python}
+_, both = P["opus_astra"]
+for name, col, pg in (("Step 0 gate", "gate", False), ("Dim 1 primary", "dim1_primary", True),
+                      ("Dim 2 primary", "dim2_primary", True), ("Dim 3", "dim3_code", True)):
+    md(f"**{name}**")
+    tbl(gr.by_institute(both, col, n_boot=n_boot, past_gate=pg))
+```
+:::
+
+::: {.callout-tip collapse="true"}
+## Table: Dimension 1 per-code agreement (both past Step 0)
+
+```{python}
+g = both[(both.gate_a == gr.BIOMARKER) & (both.gate_b == gr.BIOMARKER)]
+tbl(gr.code_table(g.dim1_primary_a, g.dim1_primary_b, "Opus", "Astra"))
+```
+:::
+
+## GPT-6 Astra through Pi and through Codex, 100 NCI grants
+
+Pi side: `astra_nci100_pi`. Codex side: the same grants' grades in the pilot import.
+
+```{python}
+ref = pd.DataFrame(read_results_jsonl(ROOT / "logs/2026-12-10_nci-100_pi-astra/codex_reference.jsonl", "ref"))
+cx = grades[grades.run == "astra_pilot"].merge(ref, on="sample_id", suffixes=("", "_ref"))
+cols = ["dim1_primary", "dim1_secondary", "dim2_primary", "dim2_secondary", "dim3_code"]
+same = int((cx[cols].values == cx[[c + "_ref" for c in cols]].values).all(axis=1).sum())
+md(f"Check: the Pi run folder's `codex_reference.jsonl` and the pilot import give identical codes "
+   f"for {same} of {len(ref)} grants.")
+coverage("pi_codex")
+summary("pi_codex")
+```
+
+```{python}
+detail("pi_codex")
+```
+
+## Claude Opus 5.5 and Claude Sonnet 5.5, NCI v3.1
+
+Both runs from Nov 6 (`opus_nci`, `sonnet_nci`).
+
+```{python}
+coverage("opus_sonnet")
+summary("opus_sonnet")
+```
+
+```{python}
+detail("opus_sonnet")
+```
+
+```{python}
+interp()
+```
