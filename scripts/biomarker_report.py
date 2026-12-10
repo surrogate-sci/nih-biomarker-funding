@@ -324,10 +324,7 @@ def accounting_table(grants: pd.DataFrame) -> pd.DataFrame:
         ("with a usable abstract (counted in this report)", int(counted.sum())),
     ]
     for s in STEP0_ORDER:
-        label = "Step 0: " + (
-            "biomarker research (past Step 0)" if s == BIOMARKER else s
-        )
-        rows.append((label, int((grants["step0"] == s).sum())))
+        rows.append((f"Step 0: {LABELS[s]}", int((grants["step0"] == s).sum())))
     return pd.DataFrame(rows, columns=["", "grants"])
 
 
@@ -1035,21 +1032,21 @@ def _years(period: str) -> str:
 def build_figures(
     grants: pd.DataFrame,
     order: dict[int, list[str]],
-    institute_colors: dict[str, str],
+    institutes: list[str],
     institute_labels: dict[str, str],
     category_colors: dict[str, str],
     core_color: str,
 ) -> list[dict]:
     """Every figure of the report, in order.
 
-    grants: ``build_grants`` + ``add_families``. institute_colors: short name
-    -> colour, in the fixed institute order (charts.py). institute_labels:
+    grants: ``build_grants`` + ``add_families``. institutes: short names in
+    the fixed institute order (charts.py). institute_labels:
     short name -> full label. Returns dicts with id, section, chart and
     notes (denominator and reading notes shown under the figure). Headlines
     are computed from the numbers drawn.
     """
     C, P = grants[grants["counted"]], grants[grants["past_step0"]]
-    inst = [i for i in institute_colors if i in set(C["institute"])]
+    inst = [i for i in institutes if i in set(C["institute"])]
     k = len(inst)
     periods = sorted(C["period"].unique())
     p0, p1 = periods[0], periods[-1]
@@ -1120,9 +1117,9 @@ def build_figures(
             f"The biomarker-research share of keyword-matched grants went from {pct(a0)} in {_years(p0)} "
             f"to {pct(a1)} in {_years(p1)}",
             f"Share of graded grants that are graded as biomarker research, by {BIN_YEARS}-fiscal-year period. "
-            f"Coloured line: the institute. Thin grey line: all {k} institutes, for comparison. All panels share the same axes.",
+            f"Blue line: the institute. Thin grey line: all {k} institutes, for comparison. All panels share the same axes.",
             panel_labels=row_full,
-            colors=institute_colors,
+            colors=dict.fromkeys([POOLED, *inst], core_color),
             reference=pooled,
             panel_subtitles=True,
         ),
@@ -1431,7 +1428,7 @@ def build_figures(
         f2,
         "dim3_code",
         d3,
-        t_plain("Evidence strength within each research-design family"),
+        lambda t: "Evidence strength within each research-design family",
         "research-design family",
         (96, 28),
         wrap3,

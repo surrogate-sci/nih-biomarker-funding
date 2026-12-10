@@ -35,7 +35,7 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 - **Fixed orders.** Institutes in `charts.py` `PILOT_ICS` order, with "All 12 institutes" first. Codes in RUBRIC.md order; Dimension 3 weak to strong.
 - **Plain-English labels** from one map (`LABELS` in `scripts/biomarker_report.py`), kept close to the rubric's names; raw codes stay in hover.
 - **Anatomy.** A headline that states what the figure shows (computed at render), a subtitle with measure and denominator, a notes line, percent with no decimals, dollars in $M/$B.
-- **Colour.** `charts.py` only: institute colours for institute lines, Clinical/Research colours, `CORE_COLOR` for the biomarker-research segment. Table shading and other marks use the placeholder grey until Manjari chooses.
+- **Colour.** `charts.py` only: `CORE_COLOR` (blue) for grants graded as biomarker research (figures 1-2), Clinical/Research colours (figure 13). Institutes are told apart by position and label, not colour: the 12 institute colours fail the dataviz palette check as one categorical set. Table shading and other marks use the placeholder grey until Manjari chooses.
 - **Main text shows code families; an appendix shows the same tables with full codes.**
 
 | # | Headline the reader should be able to say | Form | Rows / columns | Labels printed |

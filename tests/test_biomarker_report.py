@@ -274,7 +274,9 @@ class TestLabels(unittest.TestCase):
 class TestFigures(_SmallDenominators):
     def setUp(self):
         super().setUp()
-        self.figs = br.build_figures(self.g, self.order, COLORS, FULL, CATS, "#0072B2")
+        self.figs = br.build_figures(
+            self.g, self.order, list(COLORS), FULL, CATS, "#0072B2"
+        )
         self.specs = {f["id"]: f["chart"].to_dict() for f in self.figs}
 
     def test_every_question_has_a_figure_with_headline_and_notes(self):

@@ -51,9 +51,8 @@ INST = [i for i in PAL["institutes"] if i in set(G.institute)]
 CAT = {c: PAL[c] for c in ("Clinical", "Research")}
 C = G[G.counted]
 P = G[G.past_step0]
-INST_COLORS = {i: PAL["institutes"][i] for i in INST}
 INST_LABELS = {SC.charts.IC_CODE_TO_NAME[c]: SC.charts.IC_LABELS[c] for c in SC.charts.PILOT_ICS}
-FIGS = br.build_figures(G, ORDER, INST_COLORS, INST_LABELS, CAT, PAL["core"])
+FIGS = br.build_figures(G, ORDER, INST, INST_LABELS, CAT, PAL["core"])
 NUM = {f["id"]: i for i, f in enumerate(FIGS, 1)}
 
 
@@ -117,7 +116,7 @@ Every figure shows all of its numbers at once; there are no filters. **Hover** o
 - **Weighted shares.** The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
 - **Dollars** are nominal (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing. Open issue: some awards have both a parent record with `TOTAL_COST` and sub-project records in the dataset, so sub-project dollars can be counted twice.
 - **Small groups.** A share is not shown when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants. No uncertainty intervals are drawn.
-- **Grey** is a placeholder: table shading, single-series bars and lines, and the two Step 0 exits use it until colours are chosen. Institute and Clinical/Research colours and the blue of "Biomarker research" come from `analysis/biomarker-screening/charts.py`.
+- **Colour.** Blue marks grants graded as biomarker research (Figures 1 and 2); Clinical and Research have their own colours (Figure 13). These come from `analysis/biomarker-screening/charts.py`. **Grey is a placeholder**: table shading, single-series bars and lines, and the two Step 0 exits use it until colours are chosen. Institutes are told apart by position and label, not by colour.
 
 # Grants counted
 
@@ -125,7 +124,7 @@ Every figure shows all of its numbers at once; there are no filters. **Hover** o
 fmt_table(br.accounting_table(G))
 ```
 
-**Grants without a usable abstract are dropped from every count and share in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A grant is *counted* when its abstract is usable and the grader returned valid rubric codes. Step 0 of the rubric separates biomarker research from two exits: `disease_non_biomarker` and `not_applicable`. Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants graded as biomarker research.
+**Grants without a usable abstract are dropped from every count and share in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A grant is *counted* when its abstract is usable and the grader returned valid rubric codes. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants graded as biomarker research.
 
 # 1. How many keyword-matched grants are biomarker research?
 
@@ -166,7 +165,9 @@ interp()
 # 6. How strong is the evidence for biomarker validity?
 
 ```{python}
-show("dim3_by_institute", "dim3_over_time", "dim1_by_dim3")
+show("dim3_by_institute")
+show("dim3_over_time", extra=f"The keyword fields used to select grants have known gaps in {DQ} (periods {DQ_BINS}).")
+show("dim1_by_dim3")
 interp()
 ```
 
