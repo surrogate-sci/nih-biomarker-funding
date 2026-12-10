@@ -45,9 +45,31 @@ collapsed. No character-level mapping between the sources.
   75th, 90th, max) of similarity and length delta. No bins, no thresholds.
 - `<name>_api.json`: the API cache.
 
-## Open questions for the PI
+## Revision after PI review (same day)
 
-- Equal-per-year vs proportional-to-year allocation.
-- An exact-prefix test misses truncation when the texts also differ earlier.
-- Whether to report bulk `[unreadable]` token counts separately (normalization
-  removes them).
+Decisions: equal per year; title-only counts as unusable; exact-prefix
+truncation test kept as is.
+
+**Recovery (main deliverable).** `scripts/recover_abstracts.py` takes dataset
+CSVs, selects every grant whose bulk abstract the grader cannot use (as in
+`record_to_sample`: missing, empty, placeholder, title_only), fetches it from
+the API, and writes `data/derived/<stem>_api_recovery.csv` (application_id,
+fy, ic, source, bulk reason, API state, API usable, API reason, API text) and a
+per-FY summary: unusable in bulk, recovered, still unusable by reason. One API
+cache serves all datasets. `--count-only` counts unusable bulk abstracts per
+FY without API calls (used on the full unified dataset).
+
+**Embedding cosine.** For at most 1,000 both-usable pairs from the equal-per-FY
+sample: cosine of bulk and API embeddings (OpenAI embedding model through the
+LiteLLM proxy, `LITELLM_BASE_URL` / `LITELLM_API_KEY` loaded with
+`scripts.utils.load_env`). Identical pairs are set to 1 without a request.
+Before any request the cost is bounded by UTF-8 bytes x an assumed price; the
+run stops above $1. Tokens used and estimated cost go to `<name>_cosine.json`
+and the summary.
+
+**Summary additions.** Length-delta tables split into both-usable and
+bulk-unusable/API-usable grants; `[unreadable]` token counts per FY (grants with
+any, total tokens); per FY, both-usable pairs that are not identical and whose
+length differs by more than 10% of the bulk length; the 10 lowest-similarity
+grants (by cosine when available, else difflib) with excerpts of the first
+differing word regions.

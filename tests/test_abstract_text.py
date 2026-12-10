@@ -11,7 +11,10 @@ import zipfile
 from pathlib import Path
 
 from scripts import compare_abstract_sources as cas
+from scripts import recover_abstracts as rec
 from scripts import reporter_api
+from scripts.abstract_text import count_unreadable, diff_excerpts
+from scripts.embeddings import CostLimitExceeded, cosine, pair_cosines
 from scripts.abstract_text import Abstract, normalize, token_similarity, truncation
 
 TEXT = "This project measures serum CRP in 300 adults over five years."
@@ -207,7 +210,7 @@ class TestCompareScript(unittest.TestCase):
         self.assertEqual(out["11"]["truncation"], "bulk_prefix_of_api")
         self.assertEqual(out["11"]["delta_words"], 2)
         self.assertEqual(out["12"]["coverage"], "bulk_unusable_api_usable")
-        self.assertEqual(out["12"]["bulk_unusable"], "empty")
+        self.assertEqual(out["12"]["bulk_unusable"], "missing")
         self.assertEqual(out["12"]["similarity"], "")
         self.assertEqual(out["13"]["coverage"], "api_not_returned")
         summary = cas.summarize("t", frame, 0, list(out.values()))
@@ -255,6 +258,141 @@ class TestCompareScript(unittest.TestCase):
 
         out = cas.load_api_texts(["1", "2", "3"], cache, 2, fetch=rest)
         self.assertEqual(out, {"1": "a", "2": None, "3": "c"})
+
+    def test_unreadable_counted_on_raw_bulk(self):
+        row = {"APPLICATION_ID": "1", "FY": 2008, "PROJECT_TITLE": "T",
+               "ABSTRACT_TEXT": TEXT + " [unreadable] [unreadable]"}  # fmt: skip
+        out = cas.compare_row(row, TEXT)
+        self.assertEqual(out["bulk_unreadable_tokens"], 2)
+        self.assertEqual(out["identical"], 1)  # tokens removed by normalize
+        self.assertEqual(count_unreadable(None), 0)
+
+    def test_summary_length_tables_split_and_ten_percent(self):
+        long_api = TEXT + " " + " ".join(["extra"] * 10)
+        rows_in = [
+            {"APPLICATION_ID": "1", "FY": 2008, "PROJECT_TITLE": "T",
+             "ABSTRACT_TEXT": TEXT},
+            {"APPLICATION_ID": "2", "FY": 2008, "PROJECT_TITLE": "T",
+             "ABSTRACT_TEXT": ""},
+        ]  # fmt: skip
+        texts = {}
+        out = [
+            cas.compare_row(rows_in[0], long_api, texts),
+            cas.compare_row(rows_in[1], TEXT, texts),
+        ]
+        s = cas.summarize("t", Path("x.csv"), 0, out, texts)
+        self.assertIn("| 2008 | 2 | 1 | 1 | 1 |", s)  # both, not identical, >10%
+        self.assertIn("(both usable)", s)
+        self.assertIn("(bulk unusable, API usable)", s)
+        self.assertIn("bulk: ", s)  # excerpt for the lowest-similarity grant
+
+
+class FakeEmbed:
+    """Maps each text to a fixed vector; counts calls and tokens."""
+
+    def __init__(self, vectors):
+        self.vectors = vectors
+        self.calls = 0
+
+    def __call__(self, texts):
+        self.calls += 1
+        return [self.vectors[t] for t in texts], 7 * len(texts)
+
+
+class TestEmbeddings(unittest.TestCase):
+    def test_cosine_and_tokens(self):
+        fake = FakeEmbed({"a": [1.0, 0.0], "b": [1.0, 1.0], "c": [0.0, 2.0]})
+        cos, tokens = pair_cosines({"1": ("a", "b"), "2": ("c", "c")}, fake, 0.02, 1.0)
+        self.assertAlmostEqual(cos["1"], 1 / 2**0.5)
+        self.assertAlmostEqual(cos["2"], 1.0)
+        self.assertEqual(tokens, 28)
+        self.assertEqual(cosine([0.0], [1.0]), 0.0)
+
+    def test_cost_guard_stops_before_any_request(self):
+        fake = FakeEmbed({})
+        with self.assertRaises(CostLimitExceeded):
+            pair_cosines({"1": ("x" * 1000, "y" * 1000)}, fake, 1000.0, 1.0)
+        self.assertEqual(fake.calls, 0)
+
+    def test_add_cosines_skips_identical_and_caches(self):
+        tmp = Path(tempfile.mkdtemp())
+        texts = {}
+        rows = [
+            cas.compare_row(
+                {"APPLICATION_ID": "1", "FY": 2008, "ABSTRACT_TEXT": "a b"},
+                "a c",
+                texts,
+            ),
+            cas.compare_row(
+                {"APPLICATION_ID": "2", "FY": 2008, "ABSTRACT_TEXT": "d"}, "d", texts
+            ),
+        ]
+        fake = FakeEmbed({"a b": [1.0, 0.0], "a c": [0.0, 1.0]})
+        r = cas.add_cosines(rows, texts, tmp / "c.json", "m", 0.02, 1.0, 10, fake)
+        self.assertEqual((rows[0]["cosine"], rows[1]["cosine"]), (0.0, 1.0))
+        self.assertEqual((r["tokens"], fake.calls), (14, 1))
+        cas.add_cosines(rows, texts, tmp / "c.json", "m", 0.02, 1.0, 10, fake)
+        self.assertEqual(fake.calls, 1)  # second run served from the cache
+
+    def test_diff_excerpts(self):
+        ex = diff_excerpts("a b c d e", "a b X d e", context=1)
+        self.assertEqual(ex, "bulk: b c d | api: b X d")
+
+
+class TestRecovery(unittest.TestCase):
+    ROWS = [
+        {"APPLICATION_ID": "1", "FY": 2008, "PROJECT_TITLE": "Aging cohort",
+         "ABSTRACT_TEXT": "", "ADMINISTERING_IC": "AG"},
+        {"APPLICATION_ID": "2", "FY": 2008, "PROJECT_TITLE": "T",
+         "ABSTRACT_TEXT": "[unreadable] [unreadable]"},
+        {"APPLICATION_ID": "3", "FY": 2009, "PROJECT_TITLE": "T",
+         "ABSTRACT_TEXT": "No abstract provided."},
+        {"APPLICATION_ID": "4", "FY": 2009, "PROJECT_TITLE": "Aging cohort study",
+         "ABSTRACT_TEXT": "Aging cohort study"},
+        {"APPLICATION_ID": "5", "FY": 2009, "PROJECT_TITLE": "T",
+         "ABSTRACT_TEXT": TEXT},
+    ]  # fmt: skip
+
+    def test_every_unusable_reason_selected(self):
+        got = {r["APPLICATION_ID"]: why for r, why in rec.unusable_rows(self.ROWS)}
+        self.assertEqual(
+            got, {"1": "missing", "2": "empty", "3": "placeholder", "4": "title_only"}
+        )
+
+    def test_has_abstract_column_respected(self):
+        row = dict(self.ROWS[4], HAS_ABSTRACT="False")
+        self.assertEqual(cas.bulk_unusable_reason(row), "missing")
+
+    def test_recovery_rows_and_summary(self):
+        api = {"1": TEXT, "2": "", "3": None, "4": "Aging cohort study"}
+        out = [
+            rec.recovery_row(r, why, api[r["APPLICATION_ID"]])
+            for r, why in rec.unusable_rows(self.ROWS)
+        ]
+        by = {r["application_id"]: r for r in out}
+        self.assertEqual((by["1"]["api_usable"], by["1"]["ic"]), (1, "AG"))
+        self.assertEqual(by["2"]["api_unusable_reason"], "missing")
+        self.assertEqual(by["3"]["api_state"], "not_returned")
+        self.assertEqual(by["4"]["api_unusable_reason"], "title_only")
+        s = rec.recovery_summary("t", Path("x.csv"), 5, out)
+        self.assertIn("| all | 4 | 1 | 3 |", s)
+
+    def test_count_only_makes_no_api_call(self):
+        tmp = Path(tempfile.mkdtemp())
+        path = tmp / "d.csv"
+        write_csv(path, [{k: v for k, v in r.items()} for r in self.ROWS])
+        called = []
+        orig = cas.iter_abstract_batches
+        rec_load = rec.load_api_texts
+        try:
+            rec.load_api_texts = lambda *a, **k: called.append(1)
+            rec.main([str(path), "--out-dir", str(tmp), "--count-only"])
+        finally:
+            rec.load_api_texts = rec_load
+            cas.iter_abstract_batches = orig
+        self.assertEqual(called, [])
+        text = (tmp / "d_bulk_unusable_counts.md").read_text()
+        self.assertIn("| all | 5 | 4 | 1 | 1 | 1 | 1 |", text)
 
 
 if __name__ == "__main__":

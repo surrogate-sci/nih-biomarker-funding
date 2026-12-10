@@ -11,13 +11,16 @@ fetches the same grants from the RePORTER API, and writes to --out-dir:
   <name>_summary.md    counts and quantiles by fiscal year and overall
   <name>_api.json      API texts (null = no record returned); written after every
                        API batch and reused on a rerun
+  <name>_cosine.json   with --embed-model: embedding cosine per grant, the model,
+                       tokens used and estimated cost; reused on a rerun
 
 Inputs are never written to.
 
 Usage:
     python scripts/compare_abstract_sources.py \
-        data/nih_biomarker_unified_2004-2024.csv --n 2100 --seed 42 \
-        --abs-dir ~/Downloads --out-dir /tmp/abstract-sources
+        data/nih_biomarker_unified_2004-2024.csv --n 1000 --seed 42 \
+        --abs-dir ~/Downloads --out-dir data/derived \
+        --embed-model text-embedding-3-small
 """
 
 import argparse
@@ -34,7 +37,14 @@ if __package__ in (None, ""):
 
 from inspect_task import unusable_abstract_reason
 from scripts.abstract_loader import load_abstracts_for_year
-from scripts.abstract_text import Abstract, token_similarity, truncation
+from scripts.abstract_text import (
+    Abstract,
+    count_unreadable,
+    diff_excerpts,
+    token_similarity,
+    truncation,
+)
+from scripts.embeddings import CostLimitExceeded, litellm_embed_fn, pair_cosines
 from scripts.reporter_api import iter_abstract_batches, normalize_int
 
 COVERAGE = (
@@ -92,16 +102,18 @@ def attach_bulk_text(rows: list[dict], abs_dir: Path | None) -> None:
         return
     if abs_dir is None:
         sys.exit("dataset has no ABSTRACT_TEXT column; pass --abs-dir")
-    for fy in sorted({r["FY"] for r in rows}):
+    by_fy: dict[int, list[dict]] = defaultdict(list)
+    for r in rows:
+        by_fy[r["FY"]].append(r)
+    for fy in sorted(by_fy):
         zip_path = abs_dir / f"RePORTER_PRJABS_C_FY{fy}.zip"
         if not zip_path.exists():
             sys.exit(f"abstract zip missing: {zip_path}")
         texts = load_abstracts_for_year(fy, abs_dir)
         if not texts:
             sys.exit(f"no abstracts read from {zip_path}")
-        for r in rows:
-            if r["FY"] == fy:
-                r["ABSTRACT_TEXT"] = texts.get(r["APPLICATION_ID"], "")
+        for r in by_fy[fy]:
+            r["ABSTRACT_TEXT"] = texts.get(r["APPLICATION_ID"], "")
 
 
 def write_json_atomic(path: Path, data) -> None:
@@ -125,13 +137,33 @@ def load_api_texts(
     return {a: cached.get(a) for a in ids}
 
 
-def compare_row(row: dict, api_raw: str | None) -> dict:
+def bulk_unusable_reason(row: dict) -> str:
+    """Why the grader could not use this row's bulk abstract ("" if usable).
+
+    Mirrors inspect_task.record_to_sample: "missing" when there is no text
+    (HAS_ABSTRACT == "False" if that column exists, else blank text), otherwise
+    unusable_abstract_reason() with the grant title.
+    """
+    abstract = row.get("ABSTRACT_TEXT") or ""
+    if "HAS_ABSTRACT" in row:
+        has_text = row["HAS_ABSTRACT"] == "True"
+    else:
+        has_text = bool(abstract.strip())
+    if not has_text:
+        return "missing"
+    return unusable_abstract_reason(abstract, row.get("PROJECT_TITLE", "")) or ""
+
+
+def compare_row(row: dict, api_raw: str | None, texts: dict | None = None) -> dict:
+    """Measures for one grant. If `texts` is given, the normalized (bulk, api)
+    pair of a both-usable grant is stored in it under the application ID."""
     title = row.get("PROJECT_TITLE", "")
     b = Abstract.from_bulk_row(row).text
     out = {
         "APPLICATION_ID": row["APPLICATION_ID"],
         "FY": row["FY"],
-        "bulk_unusable": unusable_abstract_reason(b, title) or "",
+        "bulk_unusable": bulk_unusable_reason(row),
+        "bulk_unreadable_tokens": count_unreadable(row.get("ABSTRACT_TEXT")),
         "bulk_chars": len(b),
         "bulk_words": len(b.split()),
     }
@@ -156,8 +188,53 @@ def compare_row(row: dict, api_raw: str | None) -> dict:
         else "bulk_unusable_api_usable" if api_ok
         else "neither_usable"
     )  # fmt: skip
-    out["similarity"] = round(token_similarity(b, a), 4) if bulk_ok and api_ok else ""
+    out["similarity"] = ""
+    if bulk_ok and api_ok:
+        out["similarity"] = round(token_similarity(b, a), 4)
+        out["rel_delta_chars"] = round(abs(len(a) - len(b)) / len(b), 4)
+        if texts is not None:
+            texts[row["APPLICATION_ID"]] = (b, a)
     return out
+
+
+def add_cosines(
+    rows: list[dict],
+    texts: dict[str, tuple[str, str]],
+    cache: Path,
+    model: str,
+    price_per_mtok: float,
+    max_cost: float,
+    max_pairs: int,
+    embed=None,
+) -> dict:
+    """Embedding cosine for at most max_pairs both-usable grants (sample order).
+
+    Identical pairs get cosine 1.0 without a request. Results are cached per
+    model; returns the cache record (model, tokens, cost, cosines) and sets
+    "cosine" on the chosen rows.
+    """
+    rec = json.loads(cache.read_text()) if cache.exists() else {}
+    if rec.get("model") != model:
+        rec = {"model": model, "tokens": 0, "cosine": {}}
+    rec["price_per_mtok"] = price_per_mtok
+    chosen = [r for r in rows if r["coverage"] == "both_usable"][:max_pairs]
+    todo = {
+        r["APPLICATION_ID"]: texts[r["APPLICATION_ID"]]
+        for r in chosen
+        if not r["identical"] and r["APPLICATION_ID"] not in rec["cosine"]
+    }
+    if todo:
+        fn = embed or litellm_embed_fn(model)
+        cos, tokens = pair_cosines(todo, fn, price_per_mtok, max_cost)
+        rec["cosine"].update(cos)
+        rec["tokens"] += tokens
+    for r in chosen:
+        if r["identical"]:
+            rec["cosine"].setdefault(r["APPLICATION_ID"], 1.0)
+        r["cosine"] = round(rec["cosine"][r["APPLICATION_ID"]], 6)
+    rec["estimated_cost_usd"] = rec["tokens"] * price_per_mtok / 1e6
+    write_json_atomic(cache, rec)
+    return rec
 
 
 def quantile(values: list[float], q: float) -> float:
@@ -173,17 +250,58 @@ def _fmt(x) -> str:
     return f"{x:.4f}".rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
 
 
-def _quantile_table(groups, key: str) -> list[str]:
+def _quantile_table(groups, key: str, keep=lambda r: True) -> list[str]:
     head = "| FY | n | " + " | ".join(q for q, _ in QUANTILES) + " |"
     lines = [head, "|" + "---|" * (len(QUANTILES) + 2)]
     for label, rs in groups:
-        vals = [float(r[key]) for r in rs if r.get(key, "") != ""]
+        vals = [float(r[key]) for r in rs if keep(r) and r.get(key, "") != ""]
         cells = [_fmt(quantile(vals, q)) if vals else "" for _, q in QUANTILES]
         lines.append(f"| {label} | {len(vals)} | " + " | ".join(cells) + " |")
     return lines
 
 
-def summarize(name: str, source: Path, seed: int, rows: list[dict]) -> str:
+def _count_table(groups, cols: dict) -> list[str]:
+    """cols: {column name: function(rows) -> count}."""
+    lines = ["| FY | n | " + " | ".join(cols) + " |", "|" + "---|" * (len(cols) + 2)]
+    for label, rs in groups:
+        cells = " | ".join(str(f(rs)) for f in cols.values())
+        lines.append(f"| {label} | {len(rs)} | {cells} |")
+    return lines
+
+
+def _lowest(rows, texts, key, k=10) -> list[str]:
+    ranked = sorted(
+        (r for r in rows if r.get(key, "") != ""),
+        key=lambda r: (float(r[key]), r["APPLICATION_ID"]),
+    )[:k]
+    lines = ["| APPLICATION_ID | FY | cosine | difflib | delta chars | where they differ |",
+             "|---|---|---|---|---|---|"]  # fmt: skip
+    for r in ranked:
+        b, a = texts[r["APPLICATION_ID"]]
+        ex = diff_excerpts(b, a).replace("|", "/")
+        lines.append(
+            f"| {r['APPLICATION_ID']} | {r['FY']} | {r.get('cosine', '')} | "
+            f"{r['similarity']} | {r['delta_chars']} | {ex} |"
+        )
+    return lines
+
+
+def _both(r) -> bool:
+    return r["coverage"] == "both_usable"
+
+
+def _bulk_unusable_api_usable(r) -> bool:
+    return r["coverage"] == "bulk_unusable_api_usable"
+
+
+def summarize(
+    name: str,
+    source: Path,
+    seed: int,
+    rows: list[dict],
+    texts: dict | None = None,
+    embed_rec: dict | None = None,
+) -> str:
     by_fy: dict[int, list[dict]] = defaultdict(list)
     for r in rows:
         by_fy[r["FY"]].append(r)
@@ -194,24 +312,23 @@ def summarize(name: str, source: Path, seed: int, rows: list[dict]) -> str:
         "",
         f"Frame: `{source}`. Sample: {len(rows)} grants, seed {seed}, equal "
         "number per fiscal year. Texts normalized as in "
-        "`scripts/abstract_text.normalize`. Usability is "
-        "`inspect_task.unusable_abstract_reason` with the grant title.",
+        "`scripts/abstract_text.normalize`. Bulk usability as in "
+        '`inspect_task.record_to_sample` ("missing" when there is no text, '
+        "else `unusable_abstract_reason` with the grant title).",
         "",
         "## Coverage and exact agreement (grant counts)",
         "",
         "`api_empty_record`: the API returned the grant with no abstract text.",
         "",
     ]
-    cols = [*COVERAGE, "api_empty_record", "identical", *TRUNCATION]
-    lines += ["| FY | n | " + " | ".join(cols) + " |", "|" + "---|" * (len(cols) + 2)]
-    for label, rs in groups:
-        c = Counter(r["coverage"] for r in rs)
-        c["api_empty_record"] = sum(r.get("api_state") == "empty_record" for r in rs)
-        c["identical"] = sum(int(r.get("identical", 0)) for r in rs)
-        c.update(r.get("truncation") for r in rs if r.get("truncation"))
-        lines.append(
-            f"| {label} | {len(rs)} | " + " | ".join(str(c[k]) for k in cols) + " |"
-        )
+    cols = {c: (lambda rs, c=c: sum(r["coverage"] == c for r in rs)) for c in COVERAGE}
+    cols["api_empty_record"] = lambda rs: sum(
+        r.get("api_state") == "empty_record" for r in rs
+    )
+    cols["identical"] = lambda rs: sum(int(r.get("identical", 0)) for r in rs)
+    for t in TRUNCATION:
+        cols[t] = lambda rs, t=t: sum(r.get("truncation") == t for r in rs)
+    lines += _count_table(groups, cols)
 
     reasons = Counter(
         (r["bulk_unusable"] or "usable", r.get("api_unusable", "") or "usable")
@@ -222,30 +339,81 @@ def summarize(name: str, source: Path, seed: int, rows: list[dict]) -> str:
     lines += ["| bulk | API | grants |", "|---|---|---|"]
     lines += [f"| {b} | {a} | {k} |" for (b, a), k in sorted(reasons.items())]
 
+    unreadable = {
+        "grants with any": lambda rs: sum(r["bulk_unreadable_tokens"] > 0 for r in rs),
+        "tokens": lambda rs: sum(r["bulk_unreadable_tokens"] for r in rs),
+    }
+    length_change = {
+        "both usable": lambda rs: sum(_both(r) for r in rs),
+        "not identical": lambda rs: sum(_both(r) and not r["identical"] for r in rs),
+        "not identical and >10% length": lambda rs: sum(
+            _both(r) and not r["identical"] and r["rel_delta_chars"] > 0.10 for r in rs
+        ),
+    }
     lines += [
         "",
-        "## Whole-text similarity (both sides usable)",
+        '## "[unreadable]" tokens in the bulk text',
+        "",
+        *_count_table(groups, unreadable),
+        "",
+        "## Both usable: not identical, and length differs by more than 10%",
+        "",
+        "Relative length difference = |API chars - bulk chars| / bulk chars "
+        "(normalized texts). Not identical = normalized texts differ "
+        "(equivalently, unrounded difflib similarity < 1).",
+        "",
+        *_count_table(groups, length_change),
+        "",
+        "## Whole-text similarity, difflib (both usable)",
         "",
         "Token-level `difflib.SequenceMatcher` ratio; see "
         "`scripts/abstract_text.token_similarity`.",
         "",
         *_quantile_table(groups, "similarity"),
-        "",
-        "## Length delta, API minus bulk, characters (API record returned)",
-        "",
-        *_quantile_table(groups, "delta_chars"),
-        "",
-        "## Length delta, API minus bulk, words (API record returned)",
-        "",
-        *_quantile_table(groups, "delta_words"),
     ]
+    if embed_rec is not None:
+        lines += [
+            "",
+            "## Embedding cosine similarity (both usable)",
+            "",
+            f"Model `{embed_rec['model']}` via the LiteLLM proxy. Identical "
+            "pairs are set to 1 without a request. Tokens used: "
+            f"{embed_rec['tokens']}; estimated cost "
+            f"${embed_rec['estimated_cost_usd']:.4f} at "
+            f"${embed_rec['price_per_mtok']} per million tokens (assumed price).",
+            "",
+            *_quantile_table(groups, "cosine"),
+        ]
+    for title, keep in (
+        ("both usable", _both),
+        ("bulk unusable, API usable", _bulk_unusable_api_usable),
+    ):
+        for unit in ("chars", "words"):
+            lines += [
+                "",
+                f"## Length delta, API minus bulk, {unit} ({title})",
+                "",
+                *_quantile_table(groups, f"delta_{unit}", keep),
+            ]
+    if texts:
+        key = "cosine" if embed_rec is not None else "similarity"
+        lines += [
+            "",
+            "## 10 lowest-similarity grants (both usable)",
+            "",
+            f"Ranked by {key}, ties by application ID. Excerpts: up to three "
+            "differing word regions with six words of context, bulk then API.",
+            "",
+            *_lowest(rows, texts, key),
+        ]
     return "\n".join(lines) + "\n"
 
 
 FIELDS = (
     "APPLICATION_ID", "FY", "coverage", "api_state", "bulk_unusable",
-    "api_unusable", "identical", "similarity", "truncation", "bulk_chars",
-    "api_chars", "delta_chars", "bulk_words", "api_words", "delta_words",
+    "api_unusable", "identical", "similarity", "cosine", "truncation",
+    "bulk_unreadable_tokens", "bulk_chars", "api_chars", "delta_chars",
+    "rel_delta_chars", "bulk_words", "api_words", "delta_words",
 )  # fmt: skip
 
 
@@ -258,12 +426,18 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--name", help="output file prefix")
     ap.add_argument("--batch-size", type=int, default=100, help="IDs per request")
+    ap.add_argument("--embed-model", help="embedding model name on the proxy")
+    ap.add_argument("--max-pairs", type=int, default=1000)
+    ap.add_argument("--price-per-mtok", type=float, default=0.02,
+                    help="assumed USD per million embedding tokens")  # fmt: skip
+    ap.add_argument("--max-cost", type=float, default=1.0, help="USD; stop above")
+    ap.add_argument("--env-file", type=Path, help=".env to load (default: repo root)")
     args = ap.parse_args(argv)
 
     name = args.name or f"{args.dataset.stem}_n{args.n}_seed{args.seed}"
     outputs = [
         args.out_dir / f"{name}{s}"
-        for s in ("_compare.csv", "_summary.md", "_api.json")
+        for s in ("_compare.csv", "_summary.md", "_api.json", "_cosine.json")
     ]
     if any(p.resolve() == args.dataset.resolve() for p in outputs):
         sys.exit("refusing to write over an input file")
@@ -274,14 +448,33 @@ def main(argv: list[str] | None = None) -> None:
     api = load_api_texts(
         [r["APPLICATION_ID"] for r in rows], outputs[2], args.batch_size
     )
-    out = [compare_row(r, api[r["APPLICATION_ID"]]) for r in rows]
+    texts: dict[str, tuple[str, str]] = {}
+    out = [compare_row(r, api[r["APPLICATION_ID"]], texts) for r in rows]
+
+    embed_rec = None
+    if args.embed_model:
+        from scripts.utils import load_env
+
+        load_env(args.env_file)
+        try:
+            embed_rec = add_cosines(
+                out, texts, outputs[3], args.embed_model, args.price_per_mtok,
+                args.max_cost, args.max_pairs,
+            )  # fmt: skip
+        except CostLimitExceeded as e:
+            sys.exit(f"stopped before embedding: {e}")
+        except Exception as e:  # never echo the base URL or key
+            status = getattr(e, "status_code", "")
+            sys.exit(f"embedding request failed: {type(e).__name__} {status}")
 
     with outputs[0].open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(out)
-    outputs[1].write_text(summarize(name, args.dataset, args.seed, out))
-    print("\n".join(str(p) for p in outputs))
+    outputs[1].write_text(
+        summarize(name, args.dataset, args.seed, out, texts, embed_rec)
+    )
+    print("\n".join(str(p) for p in outputs[: 4 if embed_rec else 3]))
 
 
 if __name__ == "__main__":

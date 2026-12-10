@@ -98,3 +98,31 @@ def truncation(bulk: str, api: str) -> str:
     if bulk.startswith(api):
         return "api_prefix_of_bulk"
     return ""
+
+
+def count_unreadable(raw: str | None) -> int:
+    """Number of "[unreadable]" tokens in a raw (un-normalized) text."""
+    return len(UNREADABLE.findall(raw or ""))
+
+
+def diff_excerpts(
+    bulk: str, api: str, max_regions: int = 3, context: int = 6, width: int = 160
+) -> str:
+    """Raw snippets around the first differing word regions of two texts.
+
+    Each region is shown as "bulk: ... | api: ..." with `context` words on each
+    side; regions are joined by " || ". No label is put on the difference.
+    """
+    tb, ta = bulk.split(), api.split()
+    out = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(
+        None, tb, ta, autojunk=False
+    ).get_opcodes():
+        if op == "equal":
+            continue
+        b = " ".join(tb[max(0, i1 - context) : i2 + context])[:width]
+        a = " ".join(ta[max(0, j1 - context) : j2 + context])[:width]
+        out.append(f"bulk: {b} | api: {a}")
+        if len(out) == max_regions:
+            break
+    return " || ".join(out)
