@@ -1,0 +1,300 @@
+---
+title: "Rubric grades: descriptive review"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+    df-print: kable
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| tags: [parameters]
+# Defaults: GPT-6 Astra on the 12-institute pilot. Override with -P, e.g.
+#   quarto render analysis/grades_review.qmd -P run:sonnet_niehs -o niehs_sonnet.html
+run = "astra_pilot"
+```
+
+```{python}
+import csv, os, subprocess, sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from IPython.display import Markdown
+
+HERE = Path.cwd()
+REPO = HERE.parent if HERE.name == "analysis" else HERE
+sys.path.insert(0, str(REPO))
+os.chdir(REPO)  # inspect_task reads data/RUBRIC.md relative to the repo root
+from inspect_task import NULL_DIM23_CODES, parse_rubric_codes  # noqa: E402
+from scripts.eval_grades import load_grades  # noqa: E402
+
+# logs/ and most of data/ are gitignored, so always read them from the main
+# checkout (in the main checkout itself this resolves to the same folder).
+ROOT = Path(subprocess.run(
+    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    cwd=REPO, capture_output=True, text=True, check=True,
+).stdout.strip()).parent
+
+# One entry per graded run. Log paths and notes come from logs/manifest.csv.
+RUNS = {
+    "astra_pilot": dict(
+        label="GPT-6 Astra (Codex CLI), 12-institute pilot",
+        cache="astra_pilot_2026-12-04",
+        log="logs/2026-12-04_pilot-20427_codex-astra_inspect/scored/"
+            "2026-12-04T23-48-20+00-00_biomarker-grading-cli-import_813a4f87ba844920910897.eval",
+        dataset="data/pilot_sample_12IC_tiered_seed42.csv",
+        min_year_n=20,
+        notes=[
+            "Run `813a4f87ba844920910897` (manifest: USE THIS). Graded with the earlier "
+            "prompt that still asked for confidence; confidence is not used here.",
+            "The pilot sampled institutes at different rates (5% NCI, 7% large, 10% small, "
+            "stratified by year), so **every share is within one institute**; pooling "
+            "institutes would need sampling weights and is not done.",
+        ],
+    ),
+    "sonnet_niehs": dict(
+        label="Claude Sonnet 5.5, NIEHS 300 + 20",
+        cache="sonnet_niehs_2026-11-06",
+        log="logs/2026-11-09_nci-3718-niehs-320_opus-sonnet-5.5_consolidated/"
+            "2026-11-06T19-24-51-00-00_biomarker-grading_7LgXVqkGbEfJhLhPebnSyh.eval",
+        dataset="data/niehs300_plus_grant_abstracts_v31.csv",
+        min_year_n=10,
+        notes=[
+            "Run `7LgXVqkGbEfJhLhPebnSyh` (manifest: CONSOLIDATED, USE THIS). Graded with "
+            "the earlier prompt that still asked for confidence; confidence is not used here.",
+            "Grants: 300 NIEHS grants (10 per year FY2004-2013, 20 per year FY2014-2023, "
+            "seed 42) plus 20 grants from `grant_abstracts_v31.csv` (column `SOURCE`). "
+            "A different sample, prompt and model from the Astra pilot: **not comparable "
+            "to it**.",
+        ],
+    ),
+    "gemini_niehs": dict(
+        label="Gemini 4 Neon Medium (Antigravity CLI), NIEHS 300 + 20",
+        cache="gemini_niehs_2026-12-04",
+        log="logs/2026-12-03_niehs-320_gemini-4-neon-medium-agy/"
+            "2026-12-04T05-01-52-00-00_biomarker-grading-agy_jyT2ZTafuBezBp9Pxto9hc.eval",
+        dataset="data/niehs300_plus_grant_abstracts_v31.csv",
+        min_year_n=10,
+        notes=[
+            "Run `XH2yJT4eo2v9Yx5PHktnfe` (manifest). Graded through the Antigravity CLI, "
+            "outside Inspect's model API; see the manifest row for transport caveats.",
+            "Same 320 grants as the Sonnet NIEHS run. **Not comparable to the Astra pilot.**",
+        ],
+    ),
+}
+R = RUNS[run]
+params_label = R["label"]
+
+CODES = parse_rubric_codes(REPO / "data/RUBRIC.md")
+STEP0 = "stopped at Step 0"
+
+grades = pd.DataFrame(load_grades({R["cache"]: ROOT / R["log"]}, ROOT / "data/derived/eval_grades"))
+csv.field_size_limit(10**9)
+pilot = pd.read_csv(ROOT / R["dataset"], usecols=["APPLICATION_ID", "ADMINISTERING_IC", "FY", "TOTAL_COST"],
+                    dtype={"APPLICATION_ID": str})
+df = grades.merge(pilot, left_on="sample_id", right_on="APPLICATION_ID", how="left")
+# Institute and year from the CSV, falling back to what the log recorded.
+df["ic"] = df["ADMINISTERING_IC"].fillna(df["ic"].replace("", pd.NA)).fillna("institute unrecorded")
+df["FY"] = pd.to_numeric(df["FY"].fillna(df["fy"].replace("", pd.NA)), errors="coerce").astype("Int64")
+NO_FY = int(df.FY.isna().sum())
+
+valid = df[df.status == "valid"].copy()
+valid["step0"] = valid.dim1_primary.isin(NULL_DIM23_CODES)
+valid["dim3"] = valid.dim3_code.where(~valid.step0, STEP0)
+
+IC_ORDER = valid.ic.value_counts().index.tolist()
+DIM3_ORDER = sorted(CODES[3]) + [STEP0]
+# Validated categorical palette (dataviz skill, light mode); gray for Step 0.
+DIM3_COLORS = dict(zip(sorted(CODES[3]), ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]))
+DIM3_COLORS[STEP0] = "#b4b4b4"
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
+                     "axes.grid": True, "grid.color": "#e6e6e6", "font.size": 9})
+```
+
+## What this is
+
+A descriptive look at how one model graded one sample, laid out like the March
+2026 NCI charts (`data/march-pilot-nci-2k/`) but per institute. No agreement
+statistics and no comparison between models. Rubric commit `11d47af`.
+
+```{python}
+#| output: asis
+lines = [f"- **Grades:** {R['label']}. `{R['log']}`"]
+lines += [f"- {n}" for n in R["notes"]]
+lines += [
+    f"- **Grants:** `{R['dataset']}`, FY{df.FY.min()}–{df.FY.max()}"
+    + (f"; {NO_FY} grants have no fiscal year and are left out of the over-time chart only." if NO_FY else "."),
+    "- **Funding:** `TOTAL_COST` from that CSV. Grants without it are left out of funding views only, and counted.",
+    f"- **Re-render:** `quarto render analysis/grades_review.qmd -P run:{run}`. Per-grant codes come from "
+    "`scripts/eval_grades.py`, cached in `data/derived/eval_grades/`.",
+]
+print("\n".join(lines))
+```
+
+## Coverage
+
+```{python}
+cov = df.groupby("ic").agg(
+    grants=("sample_id", "size"),
+    valid=("status", lambda s: (s == "valid").sum()),
+    with_total_cost=("TOTAL_COST", lambda s: s.notna().sum()),
+    fy_min=("FY", "min"), fy_max=("FY", "max"),
+).reindex(IC_ORDER).dropna(how="all")
+cov.loc["all"] = [cov.grants.sum(), cov.valid.sum(), cov.with_total_cost.sum(),
+                  cov.fy_min.min(), cov.fy_max.max()]
+cov
+```
+
+Grants without a valid grade: `{python} ", ".join(f"{r.sample_id} ({r.status})" for r in df[df.status != "valid"].itertuples()) or "none"`.
+
+## Step 0: how many grants are not biomarker research?
+
+Under the rubric, a grant coded `not_applicable` or `disease_non_biomarker`
+stops at Step 0 and gets no research design or evidence strength.
+
+```{python}
+s0 = (valid.groupby("ic").dim1_primary.value_counts().unstack(fill_value=0)
+      .reindex(columns=sorted(NULL_DIM23_CODES), fill_value=0))
+s0["biomarker research"] = valid.groupby("ic").size() - s0.sum(axis=1)
+s0["n"] = valid.groupby("ic").size()
+share = s0[sorted(NULL_DIM23_CODES) + ["biomarker research"]].div(s0.n, axis=0)
+
+fig, ax = plt.subplots(figsize=(7, 3.6))
+order = share.sort_values("biomarker research").index
+left = pd.Series(0.0, index=order)
+for col, color in zip(share.columns, ["#9c9c9c", "#cfcfcf", "#257de0"]):
+    ax.barh(order, share.loc[order, col], left=left, color=color, label=col,
+            edgecolor="white", linewidth=1)
+    left += share.loc[order, col]
+ax.set_xlabel("share of the institute's graded grants")
+ax.xaxis.set_major_formatter(lambda x, _: f"{x:.0%}")
+ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False)
+ax.grid(axis="y", visible=False)
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+(share.loc[order[::-1]].mul(100).round(1).assign(n=s0.n)
+ .rename(columns=lambda c: f"{c} (%)" if c != "n" else c))
+```
+
+## Intended biomarker use (Dimension 1), biomarker-research grants only
+
+Share of each institute's biomarker-research grants given each primary code.
+Codes are the rubric's own; no codes are merged.
+
+```{python}
+bm = valid[~valid.step0]
+d1 = (pd.crosstab(bm.dim1_primary, bm.ic, normalize="columns")
+      .reindex(index=sorted(CODES[1] - NULL_DIM23_CODES), columns=IC_ORDER, fill_value=0))
+d1 = d1.loc[d1.mean(axis=1).sort_values(ascending=False).index]
+
+fig, ax = plt.subplots(figsize=(8, 6.5))
+im = ax.imshow(d1.values, cmap="Blues", vmin=0, aspect="auto")
+ax.set_xticks(range(len(d1.columns)), d1.columns)
+ax.set_yticks(range(len(d1.index)), d1.index)
+ax.grid(False)
+for i in range(d1.shape[0]):
+    for j in range(d1.shape[1]):
+        v = d1.values[i, j]
+        if v >= 0.05:
+            ax.text(j, i, f"{v:.0%}", ha="center", va="center", fontsize=7,
+                    color="white" if v > 0.3 else "#333333")
+fig.colorbar(im, ax=ax, format=lambda x, _: f"{x:.0%}", shrink=0.6,
+             label="share of institute's biomarker-research grants")
+ax.set_xlabel("administering institute (n under each column in the table below)")
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+t = pd.crosstab(bm.dim1_primary, bm.ic).reindex(index=d1.index, columns=IC_ORDER, fill_value=0)
+t.loc["n"] = t.sum()
+t
+```
+
+## Evidence strength (Dimension 3), by grants and by funding
+
+```{python}
+def dim3_shares(frame, weight=None):
+    w = frame[weight] if weight else pd.Series(1.0, index=frame.index)
+    out = (frame.assign(w=w).groupby(["ic", "dim3"]).w.sum().unstack(fill_value=0)
+           .reindex(columns=DIM3_ORDER, fill_value=0))
+    return out.div(out.sum(axis=1), axis=0).reindex(IC_ORDER).dropna(how="all")
+
+by_n = dim3_shares(valid)
+funded = valid[valid.TOTAL_COST.notna()]
+by_cost = dim3_shares(funded, "TOTAL_COST")
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
+for ax, tab, title in [(axes[0], by_n, "share of grants"),
+                       (axes[1], by_cost, "share of TOTAL_COST")]:
+    left = pd.Series(0.0, index=tab.index)
+    for code in DIM3_ORDER:
+        ax.barh(tab.index, tab[code], left=left, color=DIM3_COLORS[code],
+                label=code, edgecolor="white", linewidth=1)
+        left += tab[code]
+    ax.set_title(title)
+    ax.xaxis.set_major_formatter(lambda x, _: f"{x:.0%}")
+    ax.grid(axis="y", visible=False)
+axes[0].invert_yaxis()
+handles = [plt.Rectangle((0, 0), 1, 1, color=DIM3_COLORS[c]) for c in DIM3_ORDER]
+fig.legend(handles, DIM3_ORDER, loc="lower center", ncol=3, frameon=False)
+plt.tight_layout(rect=(0, 0.12, 1, 1)); plt.show()
+```
+
+Share of grants (%):
+
+```{python}
+by_n.mul(100).round(1).assign(n=valid.groupby("ic").size())
+```
+
+Share of funding (%), grants with `TOTAL_COST` only:
+
+```{python}
+by_cost.mul(100).round(1).assign(
+    n=funded.groupby("ic").size(),
+    total_cost_musd=(funded.groupby("ic").TOTAL_COST.sum() / 1e6).round(1),
+)
+```
+
+## Evidence strength over time
+
+Share of each institute's graded grants in each evidence-strength code, by
+fiscal year. Years with fewer than `{python} R['min_year_n']` graded grants in an institute are not
+drawn.
+
+```{python}
+yr = (valid.groupby(["ic", "FY", "dim3"]).size().unstack(fill_value=0)
+      .reindex(columns=DIM3_ORDER, fill_value=0))
+yr_n = yr.sum(axis=1)
+yr_share = yr.div(yr_n, axis=0)[yr_n >= R["min_year_n"]]
+
+ncol = min(4, len(IC_ORDER)); nrow = -(-len(IC_ORDER) // ncol)
+fig, axes = plt.subplots(nrow, ncol, figsize=(2.75 * ncol + 0.5, 2.5 * nrow + 0.6),
+                         sharex=True, sharey=True, squeeze=False)
+for ax in axes.flat[len(IC_ORDER):]:
+    ax.set_visible(False)
+for ax, ic in zip(axes.flat, IC_ORDER):
+    if ic not in yr_share.index.get_level_values(0):
+        ax.set_title(ic); continue
+    sub = yr_share.loc[ic]
+    ax.stackplot(sub.index, [sub[c] for c in DIM3_ORDER],
+                 colors=[DIM3_COLORS[c] for c in DIM3_ORDER], edgecolor="white", linewidth=0.5)
+    ax.set_title(f"{ic} (n={int(yr_n.loc[ic].sum())})")
+    ax.set_ylim(0, 1)
+    ax.yaxis.set_major_formatter(lambda x, _: f"{x:.0%}")
+handles = [plt.Rectangle((0, 0), 1, 1, color=DIM3_COLORS[c]) for c in DIM3_ORDER]
+fig.legend(handles, DIM3_ORDER, loc="lower center", ncol=6, frameon=False)
+plt.tight_layout(rect=(0, 0.05, 1, 1)); plt.show()
+```
+
+```{python}
+yr.assign(n=yr_n).reset_index().rename(columns={"ic": "institute"})
+```
