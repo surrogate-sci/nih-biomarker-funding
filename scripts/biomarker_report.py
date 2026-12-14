@@ -666,7 +666,7 @@ SURFACE = "#FFFFFF"
 # A shaded cell at or above this fraction of the table's largest value is
 # dark enough to need white text.
 WHITE_TEXT_FROM = 0.5
-# Shown even when it rests on few grants (Manjari, 2026-12-11), with its n.
+# Shown even when it rests on few grants (Manjari's decision), with its n.
 ALWAYS_SHOWN = ("surrogate_endpoint",)
 FONT = "Helvetica Neue, Helvetica, Arial, sans-serif"
 TOO_FEW = "too few grants"
@@ -1522,7 +1522,19 @@ def build_figures(
         wide = t.pivot(index=code, columns="period", values="share")
         change = (wide[p1] - wide[pa]).abs().sort_values(ascending=False)
         c = change.index[0]
-        verb = "rose" if wide.loc[c, p1] > wide.loc[c, pa] else "fell"
+        if change.iloc[0] - change.iloc[1] >= 0.01:
+            verb = "rose" if wide.loc[c, p1] > wide.loc[c, pa] else "fell"
+            head = (
+                f"{_short(c)} {verb} the most: from {pct(wide.loc[c, pa])} of biomarker-research grants in "
+                f"{_years(pa)} to {pct(wide.loc[c, p1])} in {_years(p1)}"
+            )
+        else:  # no clear largest mover: report the largest group instead
+            c = wide[p1].idxmax()
+            head = (
+                f"{_short(c)} went from {pct(wide.loc[c, pa])} of biomarker-research grants in {_years(pa)} to "
+                f"{pct(wide.loc[c, p1])} in {_years(p1)}; no {what} moved by more than "
+                f"{math.ceil(change.iloc[0] * 100 - 1e-9)} points"
+            )
         add(
             fid,
             section,
@@ -1531,8 +1543,7 @@ def build_figures(
                 code,
                 codes,
                 periods,
-                f"{_short(c)} {verb} the most: from {pct(wide.loc[c, pa])} of biomarker-research grants in {_years(pa)} "
-                f"to {pct(wide.loc[c, p1])} in {_years(p1)}",
+                head,
                 f"Share of biomarker-research grants with each {what}, by {BIN_YEARS}-fiscal-year period, all {k} institutes. "
                 "All panels share the same axes, so heights are comparable.",
                 core_color,

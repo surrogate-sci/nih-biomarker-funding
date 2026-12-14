@@ -1,6 +1,6 @@
 # Plan: the NIH biomarker report (rubric outcomes, one run)
 
-Status: report 2 is built from this plan (`analysis/biomarker_report.qmd`; settings used are listed in `analysis/README.md` and in the report's "How to read the figures"). `analysis/grading_report.qmd` has not been split or removed. D2 remains open. Decided on 2026-12-11: the unit of analysis (grant = core project), the dollar rule, the blue ramp, and the surrogate-endpoint emphasis; they are written into the sections below. Open choices are numbered under **Decide (Manjari)** and cited as [D1]…[D11].
+Status: report 2 is built from this plan (`analysis/biomarker_report.qmd`; settings used are listed in `analysis/README.md` and in the report's "How to read the figures"). `analysis/grading_report.qmd` has not been split or removed. D2 remains open. Decided by Manjari (relayed 2026-12-14): the unit of analysis (grant = core project), the dollar rule, the blue ramp, and the surrogate-endpoint emphasis; they are written into the sections below. Open choices are numbered under **Decide (Manjari)** and cited as [D1]…[D11].
 
 ## Scope
 
@@ -15,7 +15,7 @@ Three reports, never mixed. This plan covers report 2.
 - **Grades**: GPT-6 Astra (Codex CLI) on the 12-institute pilot, 20,427 grants. The Nov 6 folder holds only the first 5,240 attempts; the complete set is its Inspect import, `logs/2026-12-04_pilot-20427_codex-astra_inspect/scored/*.eval` (Nov 6 plus the Dec 3–4 resume). The report reads the import [D1]. Every code in it is in the worktree's `data/RUBRIC.md` (22 Dim1, 10 Dim2, 5 Dim3).
 - **Metadata**: `data/pilot_sample_12IC_tiered_seed42.csv` (20,644 sampled records), joined to the unified CSV on `APPLICATION_ID` for `NIH_SPENDING_CATS` (Clinical/Research via `utils.grant_category`), `CORE_PROJECT_NUM`, `TOTAL_COST` and `TOTAL_COST_SUB_PROJECT`.
 
-## Unit of analysis (decided 2026-12-11)
+## Unit of analysis (decided; relayed 2026-12-14)
 
 The sample drew records. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year. The 20,644 sampled records belong to 16,295 core projects (`CORE_PROJECT_NUM`): 3,798 extra records are the same grant in another fiscal year, and 551 are sub-projects in the same year (mostly P50, P01, U54, U19, P30, P20, P41).
 
@@ -92,9 +92,9 @@ Altair (Vega-Lite), with Vega inlined through `vl-convert-python` so the HTML wo
 2. **Estimand roll-up**: which codes, if any, count as a clear estimand or as surrogacy/mechanistic validation? RUBRIC.md does not say; the report shows full codes until you do.
 3. **Families**: collapse Dim1 by prefix (prognostic_, predictive_, stratification_, methods_) or Dim2 by prefix (observational, experimental, methods)?
 4. **Dim3**: ordered, or five unordered codes (plan: rubric order, no ordinal claim)?
-5. **Colours**: decided 2026-12-11 (one blue ramp from #0072B2). Still to confirm: ramp steps for the three Step 0 segments.
-6. **Weights**: decided 2026-12-11 (grant-level, option A). Still to confirm: the rule that picks one record's grade for a grant with several records, and the per-period unit in the time figures.
-7. **Dollars**: decided 2026-12-11 (annual award-year dollars, sub-project cost dropped where the parent award-year is in the pool, nominal).
+5. **Colours**: decided, relayed 2026-12-14 (one blue ramp from #0072B2). Still to confirm: ramp steps for the three Step 0 segments.
+6. **Weights**: decided, relayed 2026-12-14 (grant-level, option A). Still to confirm: the rule that picks one record's grade for a grant with several records, and the per-period unit in the time figures.
+7. **Dollars**: decided, relayed 2026-12-14 (annual award-year dollars, sub-project cost dropped where the parent award-year is in the pool, nominal).
 8. **Small cells**: minimum denominator for showing a point; 3-year periods in the time figures; intervals wanted?
 9. **Secondary codes**: ignore (plan) or show?
 10. **Drill-down**: should clicking a point list example grants (title, RePORTER link)?
