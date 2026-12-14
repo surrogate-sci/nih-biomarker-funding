@@ -69,8 +69,6 @@ The rendered HTML and `*_files/` folders are not committed.
 | File | Status |
 |---|---|
 | `analysis/biomarker-screening/` | Kept. Section A imports its loader, C1-C6 functions and colors. Its own `analyze.py` and `render_summary.py` still produce its charts and summary. |
-| `analysis/agreement_opus_astra.qmd` | Superseded by Section E. Its helper functions now live in `scripts/grading_report.py`. |
-| `analysis/grades_review.qmd` | Superseded by Section D, except its Gemini 4 Neon Medium NIEHS run, which `RUNS` does not include yet. |
 | `scripts/analyze_eval_results.py` | Superseded by `scripts/eval_grades.py` (reads zstd `.eval` logs through Inspect). |
 | `scripts/legacy/analyze_agreement.py`, `extract_disagreements.py` | Superseded by Section E (archived, pre-Inspect JSONL grades). |
 | `scripts/analyze_keyword_distribution.py`, `scripts/analyze_keywords.py` | Kept: keyword-coverage and ad hoc term queries, outside the report's scope. |
