@@ -5,9 +5,10 @@ import os
 from pathlib import Path
 
 
-def load_env():
-    """Load .env file from repo root into os.environ."""
-    env_path = Path(__file__).resolve().parent.parent / ".env"
+def load_env(env_path: Path | None = None):
+    """Load a .env file (default: the repo root's) into os.environ."""
+    if env_path is None:
+        env_path = Path(__file__).resolve().parent.parent / ".env"
     if env_path.exists():
         with open(env_path) as f:
             for line in f:
