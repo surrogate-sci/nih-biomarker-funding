@@ -163,6 +163,74 @@ class TestBuildAndVerify(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertTrue(any("222" in f for f in report["failures"]))
 
+    def test_rejects_selected_attempt_with_stale_response_file(self):
+        # Swap the earlier attempt's response into the retry's file BEFORE import:
+        # every value still matches its own source file, but the retry's events
+        # record a different final agent message.
+        copy = self.tmp / "stale_response"
+        shutil.copytree(FIX, copy)
+        stale = (copy / "run_b/grants/222.json").read_text()
+        (copy / "run_b/grants/222.b2.json").write_text(stale)
+        out = copy / "out"
+        rc = icr.main(
+            [
+                "--queue",
+                str(copy / "queue.jsonl"),
+                "--run",
+                str(copy / "run_a"),
+                "--run",
+                str(copy / "run_b"),
+                "--prompt-dir",
+                str(copy / "run_a"),
+                "--out-dir",
+                str(out),
+                "--path-root",
+                str(copy),
+            ]
+        )
+        self.assertEqual(rc, 1)
+        report = json.loads((out / "import_provenance.json").read_text())
+        self.assertEqual(report["status"], "error")
+        self.assertEqual(
+            [r["attempt"] for r in report["rejected_selected_attempts"]], ["run_b:3"]
+        )
+        self.assertIn("run_b:3", [p["attempt"] for p in report["attempt_problems"]])
+        from inspect_ai.log import read_eval_log
+
+        eval_path = next(out.glob("*.eval"))
+        s = {x.id: x for x in read_eval_log(eval_path).samples}["222"]
+        self.assertIsNotNone(s.error)
+        self.assertIn(icr.RESPONSE_MISMATCH, s.error.message)
+        self.assertEqual(s.output.completion, "")
+        self.assertNotIn(stale, [m.text for m in s.messages])
+        self.assertEqual(len(s.metadata["attempts"]), 4)  # superseded attempts kept
+
+        report = icr.verify(
+            eval_path, copy / "queue.jsonl", load_runs(copy), icr.DEFAULT_PREFIX
+        )
+        self.assertFalse(report["ok"])
+        self.assertTrue(
+            any("222" in f and icr.RESPONSE_MISMATCH in f for f in report["failures"]),
+            report["failures"],
+        )
+
+    def test_verify_rejects_log_that_kept_stale_response(self):
+        # A log built from clean sources, verified after the retry's response file
+        # is replaced by the earlier attempt's: must fail on the agent-message check.
+        copy = self.tmp / "stale_verify"
+        shutil.copytree(FIX, copy)
+        (copy / "run_b/grants/222.b2.json").write_text(
+            (copy / "run_b/grants/222.json").read_text()
+        )
+        report = icr.verify(
+            self.eval_path, copy / "queue.jsonl", load_runs(copy), icr.DEFAULT_PREFIX
+        )
+        self.assertFalse(report["ok"])
+        self.assertTrue(
+            any("222" in f and icr.RESPONSE_MISMATCH in f for f in report["failures"]),
+            report["failures"],
+        )
+
     def test_refuses_existing_output_folder(self):
         with self.assertRaises(SystemExit):
             icr.main(

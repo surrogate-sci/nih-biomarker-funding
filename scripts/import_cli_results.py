@@ -29,10 +29,16 @@ attempts claiming the same untagged file.
 
 Selection: one sample per application_id; the latest valid attempt, else the
 latest attempt (as an error sample). Every attempt is kept in sample metadata.
+A selected valid attempt whose response file disagrees with the last agent
+message in its own events file is rejected: its response is not logged, the
+sample becomes an error sample, the import status is "error" (exit 1), and the
+attempt is listed under rejected_selected_attempts. The importer does not fall
+back to an older valid attempt, which would substitute a superseded answer.
 
 Verify with --verify <eval> (same --queue/--run arguments): re-reads sources
 and checks every sample's selection, prompt hash, response, usage, CLI events
-and stderr.
+and stderr. Verification fails for any grant whose selected valid attempt has a
+response that disagrees with its last agent message, however it was logged.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ DEFAULT_PREFIX = (
     "Return only the requested JSON.\n\n"
 )
 TIMEOUT_ERROR = "deadline_or_300_second_timeout"
+RESPONSE_MISMATCH = "output_file_differs_from_last_agent_message"
 TOOL_ITEM_TYPES = {"command_execution", "mcp_tool_call", "web_search"}
 TRANSPORT = (
     "Codex CLI `codex exec`, one fresh ephemeral session per grant. The rubric "
@@ -240,7 +247,7 @@ class Attempt:
             and agent is not None
             and self.response.strip() != agent.strip()
         ):
-            self.problems.append("output_file_differs_from_last_agent_message")
+            self.problems.append(RESPONSE_MISMATCH)
         done = self.turn_completed()
         if done and self.rec.get("usage") and done.get("usage") != self.rec["usage"]:
             self.problems.append("usage_differs_from_events")
@@ -338,6 +345,21 @@ def choose(attempts: list[Attempt]) -> Attempt:
     return (valid or attempts)[-1]
 
 
+def rejection(att: Attempt) -> str | None:
+    """Reason to reject a selected valid attempt, else None.
+
+    A response file that disagrees with the attempt's own last agent message
+    may belong to another attempt (e.g. a stale file from an earlier run).
+    """
+    if att.valid and RESPONSE_MISMATCH in att.problems:
+        return (
+            f"{RESPONSE_MISMATCH}: selected valid attempt {att.key} has a response "
+            f"file ({att.paths['output']}) that disagrees with the last agent "
+            "message in its events; response not imported"
+        )
+    return None
+
+
 def attempt_prompt(att: Attempt, grant: dict, prefix: str) -> str:
     return build_prompt(
         prefix, att.run.system, att.run.template, grant["title"], grant["abstract"]
@@ -402,6 +424,7 @@ def build_log(
     totals_all: collections.Counter = collections.Counter()
     problems: list[dict] = []
     missing: list[str] = []
+    rejected: list[dict] = []
 
     for atts in by_id.values():
         for a in atts:
@@ -435,12 +458,25 @@ def build_log(
                 mismatches.append({"application_id": ident, "attempt": a.key})
         counts["grants"] += 1
         counts["multi_attempt_grants"] += len(atts) > 1
-        response = sel.response
+        reject = rejection(sel)
+        response = None if reject else sel.response
         raw_usage = sel.rec.get("usage") if sel.turn_completed() else None
         usage = ModelUsage(**usage_fields(raw_usage)) if raw_usage else None
         if raw_usage:
             totals_selected.update(raw_usage)
-        if sel.valid:
+        if reject:
+            counts["rejected"] += 1
+            rejected.append(
+                {
+                    "application_id": ident,
+                    "attempt": sel.key,
+                    "output": rel(sel.paths["output"]),
+                    "reason": RESPONSE_MISMATCH,
+                }
+            )
+            print(f"REJECTED {ident} {sel.key}: {reject}", file=sys.stderr)
+            error = EvalError(message=reject, traceback="", traceback_ansi="")
+        elif sel.valid:
             counts["valid"] += 1
             error = None
         else:
@@ -585,7 +621,7 @@ def build_log(
         {m["application_id"] for m in mismatches}
     )
     counts["missing_grants"] = len(missing)
-    status = "success" if not missing else "error"
+    status = "success" if not missing and not rejected else "error"
     first = runs[0]
     dataset = dataset or first.meta.get("dataset", "")
     run_info = [
@@ -686,6 +722,7 @@ def build_log(
         "prompt_hash_mismatches": mismatches,
         "attempt_problems": problems,
         "missing_grants": missing,
+        "rejected_selected_attempts": rejected,
         "attempts_for_unknown_grants": unknown,
         "usage_selected_attempts_cli": dict(totals_selected),
         "usage_all_attempts_cli": dict(totals_all),
@@ -746,7 +783,11 @@ def verify(eval_path: Path, queue_path: Path, runs: list[Run], prefix: str) -> d
             counts["prompt_hash_mismatch"] += 1
             if md.get("prompt_hash_match") is not False:
                 fail(ident, "unreported prompt hash mismatch")
-        if sel.response is not None:
+        reject = rejection(sel)
+        if reject:
+            fail(ident, reject)
+            counts["rejected"] += 1
+        elif sel.response is not None:
             if (
                 s.output.completion != sel.response
                 or s.messages[-1].text != sel.response
@@ -778,9 +819,10 @@ def verify(eval_path: Path, queue_path: Path, runs: list[Run], prefix: str) -> d
             or info["codex_cli_stderr"].data.get("text") != sel.stderr_text
         ):
             fail(ident, "stderr differs")
-        if bool(s.error) == sel.valid:
-            fail(ident, "error state does not match validity")
-        counts["valid" if sel.valid else "invalid"] += 1
+        if not reject:
+            if bool(s.error) == sel.valid:
+                fail(ident, "error state does not match validity")
+            counts["valid" if sel.valid else "invalid"] += 1
         counts["samples"] += 1
 
     missing = set(queue) - seen
