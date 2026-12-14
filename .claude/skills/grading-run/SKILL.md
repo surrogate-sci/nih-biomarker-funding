@@ -86,4 +86,4 @@ spends more than a few dollars.
 - Never overwrite or delete existing manifest rows. If a log folder is renamed, only its `log_path` may be updated.
 - Never overwrite or delete a paid `.eval` log; re-scores go to a new folder.
 - `reason` is the human-readable record. Write it to be useful months from now.
-- `logs/` is gitignored: commit the manifest with `git add -f logs/manifest.csv`.
+- `logs/` is gitignored and the manifest is local only: never commit it; back it up to Drive with the run folder.

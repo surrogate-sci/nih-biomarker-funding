@@ -29,7 +29,8 @@ with ~50% ambiguous classifications. This repo replaces that with a hand-designe
 - **"I draft, you correct" workflow** — Manjari dictates scientific substance; the agent organizes/formats
 - **Manjari edits concurrently in Cursor** — check for file modifications before overwriting; preserve her changes
 - **Refactoring/cleanup → PR** (not direct commit to main). Doc updates → direct commit is fine.
-- **`data/` and `logs/` are gitignored** — use `git add -f` for tracked files (RUBRIC.md, calibration CSVs, `logs/manifest.csv`, results)
+- **`data/` and `logs/` are gitignored** — use `git add -f` for tracked files (RUBRIC.md, calibration CSVs, results)
+- **The run log `logs/manifest.csv` is local only** — never commit it or put its rows in a PR; it is backed up to Drive
 - **Commit style**: imperative, scoped prefix: `grade: calibrate rubric`, `fetch: add sharder`
 - **Don't use**: `_archive/`, `../edison-benchmarks/`, old skill dirs
 - **Don't invent scientific positions** — never paraphrase domain claims or add causal language Manjari didn't provide
