@@ -11,15 +11,21 @@ from scripts import grading_report as gr  # noqa: E402
 
 NAMES = {"CA": "NCI", "EB": "NIBIB"}
 COLORS = {"NCI": "#0072B2", "NIBIB": "#44AA99"}
+RAMP = ["#68BCFE", "#49A3E6", "#2C8ACC", "#0072B2", "#035789", "#023E63"]
 
 
 def _category(cats):
     return "Clinical" if "Clinical" in str(cats) else "Research"
 
 
-def _toy():
-    """Two institutes, one year. CA: pool 8, 4 sampled. EB: pool 3, 3 sampled."""
-    unified = pd.DataFrame(
+def _toy_unified():
+    """Two institutes, one year. CA: pool 8, 4 sampled. EB: pool 3, 3 sampled.
+
+    Core projects: apps 1 and 5 are one grant (A); app 4 is a sub-project of
+    grant B, whose parent record (app 6) is in the pool; apps 10 and 11 are
+    two records of grant E; every other app is its own grant.
+    """
+    return pd.DataFrame(
         {
             "APPLICATION_ID": range(1, 13),
             "FY": 2020,
@@ -31,8 +37,17 @@ def _toy():
             + ["Clinical Trials", "Cancer"]
             + [""] * 3,
             "TOTAL_COST_SUB_PROJECT": [None] * 3 + [500.0] + [None] * 8,
+            "TOTAL_COST": [100.0, 300.0, None, None, 10.0, 900.0]
+            + [10.0] * 3
+            + [50.0, 50.0, None],
+            "CORE_PROJECT_NUM": ["A", "c2", "c3", "B", "A", "B", "c7", "c8", "c9"]
+            + ["E", "E", "c12"],
         }
     )
+
+
+def _toy():
+    unified = _toy_unified()
     sample = pd.DataFrame(
         {
             "APPLICATION_ID": ["1", "2", "3", "4", "10", "11", "12"],
@@ -79,6 +94,10 @@ def _toy():
         }
     )
     return br.assemble_grants(sample, status, grades, unified, NAMES, _category)
+
+
+def _toy_pool():
+    return br.pool_records(_toy_unified(), ["CA", "EB"])
 
 
 class TestRubricOrder(unittest.TestCase):
@@ -157,8 +176,10 @@ class TestSamplingDesign(unittest.TestCase):
 
 class TestGrantTable(unittest.TestCase):
     def test_accounting(self):
-        t = br.accounting_table(_toy())
-        self.assertEqual(t["grants"].tolist(), [7, 6, 5, 4, 3, 0, 1])
+        g = _toy()
+        t = br.accounting_table(g, br.core_units(g, _toy_pool()))
+        # 7 records ... 4 counted, in 3 grants: 2 biomarker research, 1 exit
+        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 2, 0, 1])
 
     def test_cost_falls_back_to_sub_project(self):
         g = _toy().set_index("app_id")
@@ -166,6 +187,17 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(g.loc["4", "cost"], 500.0)
         self.assertEqual(g.loc["4", "cost_source"], "TOTAL_COST_SUB_PROJECT")
         self.assertEqual(g.loc["3", "cost_source"], "none")
+
+    def test_sub_project_dollars_drop_when_parent_is_in_pool(self):
+        g = _toy().set_index("app_id")
+        self.assertTrue(g.loc["4", "is_sub"] and g.loc["4", "parent_in_pool"])
+        self.assertEqual(g.loc["4", "dollars"], 0.0)  # cost stays 500
+        self.assertEqual(g.loc["1", "dollars"], 100.0)
+        # the same sub-project keeps its dollars when no parent record exists
+        u = _toy_unified()
+        u.loc[u.APPLICATION_ID == 6, "TOTAL_COST"] = None
+        p = br.pool_records(u, ["CA", "EB"]).set_index("app_id")
+        self.assertFalse(p.loc["4", "parent_in_pool"])
 
     def test_step0_and_category(self):
         g = _toy().set_index("app_id")
@@ -179,6 +211,42 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(br.period_label(2004, 2004), "FY2004-06")
         self.assertEqual(br.period_label(2006, 2004), "FY2004-06")
         self.assertEqual(br.period_label(2024, 2004), "FY2022-24")
+
+
+class TestCoreProjects(unittest.TestCase):
+    def setUp(self):
+        self.g = br.core_units(_toy(), _toy_pool()).set_index("core")
+
+    def test_one_row_per_counted_grant(self):
+        self.assertEqual(sorted(self.g.index), ["A", "E", "c2"])
+        self.assertEqual(self.g.loc["E", "records"], 2)
+
+    def test_grade_comes_from_one_record(self):
+        # E: apps 10 (monitoring) and 11 (diagnostic), same year, both parents
+        # -> lowest record id
+        self.assertEqual(self.g.loc["E", "app_id"], "10")
+        self.assertEqual(self.g.loc["E", "dim1_primary"], "monitoring")
+        self.assertTrue(self.g.loc["E", "differs_dim1"])
+        self.assertFalse(self.g.loc["A", "differs_dim1"])
+
+    def test_inclusion_probability_uses_all_pool_records(self):
+        # A has 2 of CA's 8 pool records, 4 drawn: 1 - C(6,4)/C(8,4)
+        self.assertAlmostEqual(self.g.loc["A", "prob"], 1 - 15 / 70)
+        self.assertAlmostEqual(self.g.loc["c2", "prob"], 0.5)
+        self.assertAlmostEqual(self.g.loc["E", "prob"], 1.0)
+
+    def test_weights_cover_sampled_grants_without_a_counted_record(self):
+        # CA sampled grants A, c2, c3, B (B has 2 pool records, like A);
+        # counted A, c2
+        factor = (14 / 11 * 2 + 4) / (14 / 11 + 2)
+        self.assertAlmostEqual(self.g.loc["A", "weight"], 14 / 11 * factor)
+        self.assertAlmostEqual(self.g.loc["c2", "weight"], 2 * factor)
+        self.assertAlmostEqual(self.g.loc["E", "weight"], 2.0)  # E and c12
+
+    def test_by_period_counts_a_grant_once_per_period(self):
+        t = br.core_units(_toy(), _toy_pool(), by_period=True)
+        self.assertEqual(len(t), 3)
+        self.assertEqual(set(t["period"]), {"FY2020-22"})
 
 
 CATS = {"Clinical": "#D55E00", "Research": "#0072B2"}
@@ -207,6 +275,7 @@ class _SmallDenominators(unittest.TestCase):
         self.order = br.rubric_order()
         g = br.add_families(_toy(), self.order)
         self.g, self.past = g, g[g.past_step0]
+        self.tables = br.unit_tables(_toy(), _toy_pool(), self.order)
 
     def tearDown(self):
         br.MIN_DENOM = self._orig
@@ -243,6 +312,40 @@ class TestShares(_SmallDenominators):
         self.assertTrue(small["share"].isna().all())
         self.assertAlmostEqual(br.share_of(t, "dim1_primary", "diagnostic"), 5.5 / 7.0)
 
+    def test_kept_groups_are_shown_but_flagged(self):
+        t = br.share_table(
+            self.past,
+            "dim1_primary",
+            self.codes,
+            by="institute",
+            by_order=["NCI", "NIBIB"],
+            keep=("NIBIB",),
+        ).set_index(["institute", "dim1_primary"])
+        self.assertTrue(t.loc[("NCI", "diagnostic"), "small"])
+        self.assertFalse(t.loc[("NIBIB", "diagnostic"), "small"])
+        self.assertTrue(t.loc[("NIBIB", "diagnostic"), "few"])
+        self.assertAlmostEqual(t.loc[("NIBIB", "diagnostic"), "share"], 0.5)
+
+    def test_dollar_table_hides_amounts_resting_on_few_award_years(self):
+        t = br.dollar_table(self.past, "dim1_primary", self.codes)
+        t = t.set_index("dim1_primary")
+        self.assertEqual(t.loc["diagnostic", "usd"], 4.0 * 100 + 1.5 * 50)
+        self.assertEqual(t.loc["diagnostic", "n"], 2)  # fewer than 3
+        self.assertTrue(pd.isna(t.loc["diagnostic", "usd_shown"]))
+        kept = br.dollar_table(
+            self.past, "dim1_primary", self.codes, keep=("diagnostic",)
+        ).set_index("dim1_primary")
+        self.assertEqual(kept.loc["diagnostic", "usd_shown"], 475.0)
+        self.assertTrue(kept.loc["diagnostic", "few"])
+        self.assertTrue(pd.isna(kept.loc["monitoring", "usd_shown"]))
+
+    def test_surrogate_summary(self):
+        s = br.surrogate_summary(self.tables)
+        self.assertEqual(s["grants_n"], 0)
+        self.assertEqual(s["grants_of"], 2)
+        self.assertEqual(s["usd"], 0.0)
+        self.assertEqual(s["usd_of"], 4.0 * 100 + 1.5 * 50 + 1.5 * 50)
+
 
 class TestLabels(unittest.TestCase):
     def test_every_code_and_family_has_a_label(self):
@@ -254,6 +357,10 @@ class TestLabels(unittest.TestCase):
             self.assertIn(code, br.LABELS)
             self.assertNotIn("_", text)
         self.assertEqual(br.label("prognostic_risk"), "Prognostic: risk")
+
+    def test_quasi_is_labelled_observational(self):
+        self.assertEqual(br.label("observational_quasi"), "Observational: quasi")
+        self.assertFalse([v for v in br.LABELS.values() if "quasi-exp" in v.lower()])
 
     def test_family_labels_state_the_number_of_codes(self):
         order = br.rubric_order()
@@ -275,7 +382,7 @@ class TestFigures(_SmallDenominators):
     def setUp(self):
         super().setUp()
         self.figs = br.build_figures(
-            self.g, self.order, list(COLORS), FULL, CATS, "#0072B2"
+            self.tables, self.order, list(COLORS), FULL, CATS, "#0072B2", RAMP
         )
         self.specs = {f["id"]: f["chart"].to_dict() for f in self.figs}
 
@@ -312,20 +419,51 @@ class TestFigures(_SmallDenominators):
                             codes & {x for x in v if isinstance(x, str)}, fid
                         )
 
-    def test_only_colors_from_palette_and_placeholders(self):
+    def test_every_figure_states_its_unit(self):
+        units = {"dim1_dollars": "award-year", "step0_over_time": "each period"}
+        for f in self.figs:
+            text = " ".join(self.specs[f["id"]]["title"]["subtitle"]) + f["notes"]
+            self.assertIn("Unit: the", text, f["id"])
+            if f["id"] in units:
+                self.assertIn(units[f["id"]], text, f["id"])
+
+    def test_ramp_is_the_one_in_charts_py(self):
+        self.assertEqual(gr.load_screening().charts.SEQUENTIAL_BLUE, RAMP)
+
+    def test_trend_labels_can_skip_the_first_period(self):
+        periods = ["FY2004-06", "FY2007-09", "FY2010-12"]
+        t = pd.DataFrame(
+            {
+                "code": "diagnostic",
+                "period": periods,
+                "share": [0.5, 0.3, 0.2],
+                "n": 9,
+                "n_denom": 30,
+            }
+        )
+        c = br.line_multiples(
+            t, "code", ["diagnostic"], periods, "t", "s", "#0072B2", label_from=1
+        )
+        ticks = {
+            tuple(n["values"])
+            for n in _walk(c.to_dict())
+            if isinstance(n.get("values"), list) and "labelExpr" in n
+        }
+        self.assertEqual(ticks, {(1, 2)})
+
+    def test_only_colors_from_palette(self):
         import re
 
         allowed = {
             *COLORS.values(),
             *CATS.values(),
-            br.PLACEHOLDER_GREY,
-            br.PLACEHOLDER_GREY_LIGHT,
+            *RAMP,
             br.INK,
             br.INK_SOFT,
             br.GRID,
-            "#FFFFFF",
+            br.SURFACE,
+            br.REFERENCE,
             "#BDBDBD",
-            "#C9C9C9",
         }
         for fid, spec in self.specs.items():
             spec = {k: v for k, v in spec.items() if k != "datasets"}

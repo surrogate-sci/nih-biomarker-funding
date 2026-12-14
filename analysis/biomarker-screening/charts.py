@@ -28,6 +28,20 @@ import seaborn as sns
 CORE_COLOR = "#0072B2"  # strong blue — definite biomarker terms
 EXPANDED_COLOR = "#56B4E9"  # sky blue — broader matches
 
+# SEQUENTIAL: one hue, light -> dark, for magnitudes (shaded tables).
+# Built from CORE_COLOR in OKLCH: same hue, lightness steps of 0.08-0.09;
+# CORE_COLOR is the fourth step. Checked with the dataviz skill's
+# validate_palette.js --ordinal (monotone lightness, step gaps, light end
+# at least 2:1 on white, single hue).
+SEQUENTIAL_BLUE = [
+    "#68BCFE",
+    "#49A3E6",
+    "#2C8ACC",
+    CORE_COLOR,
+    "#035789",
+    "#023E63",
+]
+
 # WARM/COOL split: Clinical vs Research grant categories (C4, C5, C6)
 # Based on NIH_SPENDING_CATS tags. Edit CLINICAL_TAGS in utils.py to change.
 GRANT_CATEGORY_COLORS = {

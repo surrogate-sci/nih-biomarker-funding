@@ -1,6 +1,6 @@
 # Plan: the NIH biomarker report (rubric outcomes, one run)
 
-Status: report 2 is built from this plan (`analysis/biomarker_report.qmd`; settings used are listed in `analysis/README.md` and in the report's "How to read the figures"). `analysis/grading_report.qmd` has not been split or removed. D2–D5 remain open; the weights (D6) are confirmed. Open choices are numbered under **Decide (Manjari)** and cited as [D1]…[D11].
+Status: report 2 is built from this plan (`analysis/biomarker_report.qmd`; settings used are listed in `analysis/README.md` and in the report's "How to read the figures"). `analysis/grading_report.qmd` has not been split or removed. D2 remains open. Decided on 2026-12-11: the unit of analysis (grant = core project), the dollar rule, the blue ramp, and the surrogate-endpoint emphasis; they are written into the sections below. Open choices are numbered under **Decide (Manjari)** and cited as [D1]…[D11].
 
 ## Scope
 
@@ -13,17 +13,30 @@ Three reports, never mixed. This plan covers report 2.
 ## Data
 
 - **Grades**: GPT-6 Astra (Codex CLI) on the 12-institute pilot, 20,427 grants. The Nov 6 folder holds only the first 5,240 attempts; the complete set is its Inspect import, `logs/2026-12-04_pilot-20427_codex-astra_inspect/scored/*.eval` (Nov 6 plus the Dec 3–4 resume). The report reads the import [D1]. Every code in it is in the worktree's `data/RUBRIC.md` (22 Dim1, 10 Dim2, 5 Dim3).
-- **Metadata**: `data/pilot_sample_12IC_tiered_seed42.csv` (20,644 sampled), joined to the unified CSV on `APPLICATION_ID` for `NIH_SPENDING_CATS` (Clinical/Research via `utils.grant_category`) and `TOTAL_COST_SUB_PROJECT`.
+- **Metadata**: `data/pilot_sample_12IC_tiered_seed42.csv` (20,644 sampled records), joined to the unified CSV on `APPLICATION_ID` for `NIH_SPENDING_CATS` (Clinical/Research via `utils.grant_category`), `CORE_PROJECT_NUM`, `TOTAL_COST` and `TOTAL_COST_SUB_PROJECT`.
+
+## Unit of analysis (decided 2026-12-11)
+
+The sample drew records. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year. The 20,644 sampled records belong to 16,295 core projects (`CORE_PROJECT_NUM`): 3,798 extra records are the same grant in another fiscal year, and 551 are sub-projects in the same year (mostly P50, P01, U54, U19, P30, P20, P41).
+
+- **Counts and shares: the grant (core project), counted once.** 16,164 core projects have at least one counted record.
+- **Grade of a grant with several counted records** (2,807 grants): the grade of one record, chosen as parent record before sub-project record, then most recent fiscal year, then lowest record id. The records disagree on Step 0 in 539 of these grants and on the Dimension 1 code in 764. This rule is the builder's choice and awaits Manjari's confirmation.
+- **Institute and Clinical/Research category** of a grant: those of the same record.
+- **Change over time: the grant within a 3-year period.** A grant is counted once in each period in which it has a counted record, with the grade of one record of that period (same rule). Also the builder's choice.
+- **Dollars: the award-year.** Annual dollars are added over fiscal years, and each award-year's dollars follow the grade of its own record.
+- **Megagrants**: no separate treatment; a P01 or U54 is one core project like any other.
 
 ## Who is counted
 
 The report opens with its only table: sampled → has abstract (217 do not) → valid grade (1 grant has none; 0 refusals) → usable abstract (`inspect_task.record_to_sample` drops empty, placeholder, title-only) → past Step 0.
 
 - **Step 0**: RUBRIC.md's three outcomes (biomarker research, `disease_non_biomarker`, `not_applicable`) are reported first, over all usable valid grants. Dim2 and Dim3 are null for the two exit codes, so every later figure counts only grants past Step 0 and says so in its caption.
-- **Weights**: the sample is stratified by institute × fiscal year at 5% (CA), 7% (large) or 10% (small), with a floor of 50 per cell that binds in 86 of 252 cells. Unweighted shares are therefore biased within an institute as well as across institutes. Each grant gets weight N_h / n_h: N_h is the cell's pool in the unified CSV under the sampler's P30 rule, n_h its usable valid graded grants [D6]. A test checks that the sampler's rule applied to N_h reproduces the sample's cell sizes. All shares are weighted; pooled values describe these 12 institutes only.
-- **Dollars**: weight × cost, in their own figures (4-5). 2,824 sampled grants lack `TOTAL_COST` (mostly P01, P50, U54, P30, U19 records); 2,758 of them have `TOTAL_COST_SUB_PROJECT`, which the plan uses for them [D7].
+- **Sampling design**: records were drawn by institute × fiscal year at 5% (CA), 7% (large) or 10% (small), with a floor of 50 per cell that binds in 86 of 252 cells. N_h is the cell's pool in the unified CSV under the sampler's P30 rule; a test checks that the sampler's rule applied to N_h reproduces the sample's cell sizes.
+- **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted grants also stand for the 131 sampled grants without a counted record. Check: the weights sum to 74,559 against 74,540 core projects in the pool. For the time figures the same calculation uses the period's records only. All shares are weighted; pooled values describe these 12 institutes only.
+- **Dollars**: record weight (N_h ÷ counted records in the cell) × cost, in their own figures (4-5). Cost is `TOTAL_COST`. 2,758 sampled records are sub-projects and carry `TOTAL_COST_SUB_PROJECT` instead. For 1,776 of them the parent award-year is in the pool and its `TOTAL_COST` already holds the sub-project, so their dollars are set to zero; the other 982 keep theirs. This lowers the estimate for biomarker-research grants from $84.1B to $79.7B.
+- **Surrogate endpoints**: the report states prominently how small this category is (share of grants, grant count, dollars), and its row is always shown with its n, also where the small-n rule would hide it.
 - **Codes**: primary codes only [D9], shown in full, in RUBRIC.md order, under the rubric's names. No roll-ups unless Manjari defines them [D2–D4].
-- **Small cells**: hover always shows raw n. A point is hidden when its denominator is below a threshold [D8]. No intervals are drawn [D8].
+- **Small cells**: hover always shows raw n. A share is hidden when its denominator has fewer than 30 graded grants; a dollar amount is hidden when it rests on fewer than 30 graded award-years. The surrogate-endpoint row is the exception. No intervals are drawn.
 
 ## Figure spec
 
@@ -35,26 +48,32 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 - **Fixed orders.** Institutes in `charts.py` `PILOT_ICS` order, with "All 12 institutes" first. Codes in RUBRIC.md order; Dimension 3 weak to strong.
 - **Plain-English labels** from one map (`LABELS` in `scripts/biomarker_report.py`), kept close to the rubric's names; raw codes stay in hover.
 - **Anatomy.** A headline that states what the figure shows (computed at render), a subtitle with measure and denominator, a notes line, percent with no decimals, dollars in $M/$B.
-- **Colour.** `charts.py` only: `CORE_COLOR` (blue) for grants graded as biomarker research (figures 1-2), Clinical/Research colours (figure 13). Institutes are told apart by position and label, not colour: the 12 institute colours fail the dataviz palette check as one categorical set. Table shading and other marks use the placeholder grey until Manjari chooses.
+- **Unit stated.** Every figure says in its subtitle or notes whether it counts grants, grants within a period, or award-years.
+- **Colour.** `charts.py` only. `SEQUENTIAL_BLUE` is a six-step light-to-dark ramp built from `CORE_COLOR` (#0072B2 is its fourth step); it passes the dataviz skill's `validate_palette.js --ordinal`. Shaded tables use the ramp from white; single-series bars and lines use `CORE_COLOR`; the three Step 0 segments use three ramp steps (builder's choice, to be confirmed); Clinical/Research keep their colours (figure 13). Institutes are told apart by position and label, not colour: the 12 institute colours fail the palette check as one categorical set. No placeholder grey remains.
+- **Trend headlines** compare FY2007–09 with FY2022–24. FY2004–06 is drawn (dashed, hollow points) but not used, because of the keyword-field gaps in FY2005 and FY2006.
 - **Main text shows code families; an appendix shows the same tables with full codes.**
 
 | # | Headline the reader should be able to say | Form | Rows / columns | Labels printed |
 |---|---|---|---|---|
 | 1 | "X% of keyword-matched grants are graded biomarker research; it ranges from A% to B% across institutes" | Stacked 100% horizontal bars | One bar per institute; 3 Step 0 segments | % in each segment |
-| 2 | "The biomarker-research share moved from X% to Y%" and which institutes differ | Small-multiple lines, 13 panels, one shared scale | Panel per institute; 3-year periods | First and last value |
+| 2 | "The biomarker-research share moved from X% to Y%" and which institutes differ | Small-multiple lines, 13 panels, one shared scale | Panel per institute; 3-year periods | FY2007–09 and last value |
 | 3 | "The most common intended uses are X and Y; institute Z differs" | Shaded table | Dim1 families x institutes; columns sum to 100% | % in every cell |
-| 4 | "An estimated $X went to grants graded as use Y" | Horizontal bars | Dim1 families, pooled | $ at bar end |
+| 4 | "Surrogate-endpoint uses received an estimated $X of the $Y awarded to biomarker-research grants" | Horizontal bars, sorted by dollars | Dim1 families, pooled | $ at bar end; n beside the surrogate bar |
 | 5 | Which institute spends on which use | Shaded table | Dim1 families x institutes | $ in every cell |
-| 6 | "Use X grew from A% to B%" | Small-multiple lines, one shared scale | Panel per Dim1 family, pooled | First and last value |
+| 6 | "Use X grew from A% to B%" | Small-multiple lines, one shared scale | Panel per Dim1 family, pooled | FY2007–09 and last value |
 | 7 | "X% of biomarker-research grants use observational designs" | Shaded table | Dim2 families x institutes | % |
 | 8 | Which designs go with which uses | Shaded table (the matrix she found useful) | Dim1 families x Dim2 families; rows sum to 100% | %, n per row |
 | 9 | "X% are graded correlational, Y% causal-clinical" | Shaded table | Dim3 codes x institutes | % |
-| 10 | "The correlational share moved from X% to Y%" | Small-multiple lines, one shared scale | Panel per Dim3 code, pooled | First and last value |
+| 10 | "The correlational share moved from X% to Y%" | Small-multiple lines, one shared scale | Panel per Dim3 code, pooled | FY2007–09 and last value |
 | 11 | Evidence strength for each intended use | Shaded table | Dim1 families x Dim3; rows sum to 100% | %, n per row |
 | 12 | "X% of randomized-trial grants are graded experimental-weak for the biomarker" | Shaded table | Dim2 codes (full, so the RCT row is visible) x Dim3 | %, n per row |
 | 13 | "Clinical grants are graded biomarker research more/less often than research grants" | Grouped horizontal bars, shared scale | Step 0, Dim1 families, Dim2 families, Dim3; Clinical vs Research | % at bar end |
 
-There is no grants/dollars toggle and no fiscal-year filter: dollars have figures 4-5 and time has figures 2, 6 and 10. Rows with fewer than 30 graded grants are shown as "too few grants". The appendix repeats figures 3, 4, 7, 8 and 11 with full codes, and figure 12 with design families.
+There is no grants/dollars toggle and no fiscal-year filter: dollars have figures 4-5 and time has figures 2, 6 and 10. Rows with fewer than 30 graded grants are shown as "too few grants", except the surrogate-endpoint row, which is shown and marked "few grants". The appendix repeats figures 3, 4, 7, 8 and 11 with full codes, and figure 12 with design families.
+
+## For the later LLM-evaluation report: a test–retest opportunity
+
+Not part of this report. The same grant was often sampled in more than one fiscal year, and NIH abstracts often do not change between years, so the grader graded the same text more than once, independently. Among counted records that are not sub-projects there are 3,138 cross-year pairs from the same core project; 1,358 have byte-identical abstracts (1,576 after collapsing whitespace). These pairs measure the grader's test–retest agreement on real abstracts at no extra cost. The count depends on how "identical" is defined and should be recomputed by a repo function when report 3 is planned.
 
 ## Library
 
@@ -73,9 +92,9 @@ Altair (Vega-Lite), with Vega inlined through `vl-convert-python` so the HTML wo
 2. **Estimand roll-up**: which codes, if any, count as a clear estimand or as surrogacy/mechanistic validation? RUBRIC.md does not say; the report shows full codes until you do.
 3. **Families**: collapse Dim1 by prefix (prognostic_, predictive_, stratification_, methods_) or Dim2 by prefix (observational, experimental, methods)?
 4. **Dim3**: ordered, or five unordered codes (plan: rubric order, no ordinal claim)?
-5. **Colours missing from `charts.py`**: the pooled marker, the form-C mark, and, if wanted, Step-0 outcomes or a sequential ramp.
-6. **Weights**: N_h / n_h treats grants without a usable abstract like the rest of their cell. Acceptable? (Missing abstracts cluster in FY2008, 2020, 2024.)
-7. **Dollars**: sub-project cost where `TOTAL_COST` is missing? Nominal or inflation-adjusted?
+5. **Colours**: decided 2026-12-11 (one blue ramp from #0072B2). Still to confirm: ramp steps for the three Step 0 segments.
+6. **Weights**: decided 2026-12-11 (grant-level, option A). Still to confirm: the rule that picks one record's grade for a grant with several records, and the per-period unit in the time figures.
+7. **Dollars**: decided 2026-12-11 (annual award-year dollars, sub-project cost dropped where the parent award-year is in the pool, nominal).
 8. **Small cells**: minimum denominator for showing a point; 3-year periods in the time figures; intervals wanted?
 9. **Secondary codes**: ignore (plan) or show?
 10. **Drill-down**: should clicking a point list example grants (title, RePORTER link)?

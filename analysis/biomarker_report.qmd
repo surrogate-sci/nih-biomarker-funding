@@ -42,17 +42,19 @@ SPEC = gr.RUNS[run]
 SAMPLE = gr.SAMPLES[SPEC["sample"]]
 
 ORDER = br.rubric_order()
-G = br.add_families(br.build_grants(ROOT, run, SC), ORDER)
+T = br.build_tables(ROOT, run, SC)
+R = T["records"]  # one row per sampled record (award-year or sub-project): dollars
+G = T["grants"]  # one row per grant (core project): counts and shares
 DIM1 = br.dim1_use_codes(ORDER)
 DIM2, DIM3 = ORDER[2], br.dim3_order(ORDER)
 FAM1, FAM2 = br.code_families(DIM1), br.code_families(DIM2)
 F1, F2 = br.family_order(DIM1, FAM1), br.family_order(DIM2, FAM2)
 INST = [i for i in PAL["institutes"] if i in set(G.institute)]
 CAT = {c: PAL[c] for c in ("Clinical", "Research")}
-C = G[G.counted]
 P = G[G.past_step0]
+RAMP = SC.charts.SEQUENTIAL_BLUE
 INST_LABELS = {SC.charts.IC_CODE_TO_NAME[c]: SC.charts.IC_LABELS[c] for c in SC.charts.PILOT_ICS}
-FIGS = br.build_figures(G, ORDER, INST, INST_LABELS, CAT, PAL["core"])
+FIGS = br.build_figures(T, ORDER, INST, INST_LABELS, CAT, PAL["core"], RAMP)
 NUM = {f["id"]: i for i, f in enumerate(FIGS, 1)}
 
 
@@ -81,19 +83,32 @@ def fmt_table(df):
     display(Markdown(d.astype(str).to_markdown(index=False, disable_numparse=True)))
 
 
-N_SAMPLED = f"{len(G):,}"
-N_SENT = f"{int(G.has_abstract.sum()):,}"
-N_COUNTED = f"{len(C):,}"
+N_SAMPLED = f"{len(R):,}"
+N_SAMPLED_GRANTS = f"{R.core.nunique():,}"
+N_SENT = f"{int(R.has_abstract.sum()):,}"
+N_COUNTED = f"{int(R.counted.sum()):,}"
+N_GRANTS = f"{len(G):,}"
 N_PAST = f"{len(P):,}"
 N_INST = len(INST)
-FY0, FY1 = int(G.fy.min()), int(G.fy.max())
-N_CELLS = G.groupby(["ic", "fy"]).ngroups
-EXP = br.expected_cell_sizes(G.groupby(["ic", "fy"], as_index=False)["pool"].first())
+FY0, FY1 = int(R.fy.min()), int(R.fy.max())
+N_CELLS = R.groupby(["ic", "fy"]).ngroups
+EXP = br.expected_cell_sizes(R.groupby(["ic", "fy"], as_index=False)["pool"].first())
 N_FLOOR = int((EXP.pool * EXP.rate < br.MIN_PER_STRATUM).sum())
 RATES = ", ".join(f"{r:.0%}" for r in sorted(EXP.rate.unique()))
-W_MIN, W_MAX = C.weight.min(), C.weight.max()
-N_SUB = f"{int((G.cost_source == 'TOTAL_COST_SUB_PROJECT').sum()):,}"
-N_NOCOST = f"{int((G.cost_source == 'none').sum()):,}"
+W_MIN, W_MAX = G.weight.min(), G.weight.max()
+RW = R[R.counted].weight
+RW_MIN, RW_MAX = RW.min(), RW.max()
+N_MULTI = f"{int((G.records > 1).sum()):,}"
+N_DIFF0 = f"{int(G.differs_step0.sum()):,}"
+N_DIFF1 = f"{int(G.differs_dim1.sum()):,}"
+N_SUB = f"{int(R.is_sub.sum()):,}"
+N_SUB_OUT = f"{int((R.is_sub & R.parent_in_pool).sum()):,}"
+N_NOCOST = f"{int((R.cost_source == 'none').sum()):,}"
+RC = R[R.past_step0]
+USD_BEFORE = br.usd(float((RC.weight * RC.cost.fillna(0)).sum()))
+SUR = br.surrogate_summary(T)
+USD_ALL = br.usd(SUR["usd_of"])
+SUR_LABEL = br.label(br.ALWAYS_SHOWN[0])
 DQ_YEARS = sorted(SC.utils.DATA_QUALITY_YEARS)
 DQ_BINS = ", ".join(sorted({br.period_label(y, FY0) for y in DQ_YEARS}))
 DQ = ", ".join(f"FY{y}" for y in DQ_YEARS)
@@ -102,7 +117,7 @@ CLIN_TAGS = ", ".join(f"\"{t}\"" for t in SC.utils.CLINICAL_TAGS)
 display(HTML(br.vega_bundle_html()))
 ```
 
-This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample. The sample has `{python} N_SAMPLED` grants from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`; the `{python} N_SENT` with an abstract were sent to the grader. Grades are read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
+This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample. The sample has `{python} N_SAMPLED` records from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`; the `{python} N_SENT` with an abstract were sent to the grader. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year; the records belong to `{python} N_SAMPLED_GRANTS` grants (core projects). Grades are read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
 
 Every number and figure is computed when the report renders (`analysis/biomarker_report.qmd`, functions in `scripts/biomarker_report.py`).
 
@@ -110,21 +125,25 @@ Every number and figure is computed when the report renders (`analysis/biomarker
 
 Every figure shows all of its numbers at once; there are no filters. **Hover** over a bar, cell or point for the rubric code, the weighted share and the raw number of graded grants behind it.
 
+- **Unit: the grant.** Counts and shares count each grant once. A grant is a core project (`CORE_PROJECT_NUM`): all fiscal years and sub-projects of one award share it. Of the `{python} N_GRANTS` grants counted, `{python} N_MULTI` have more than one graded record. Such a grant takes the grade of one record: the parent record before a sub-project record, then the most recent fiscal year. Its records do not always agree: they carry different Step 0 outcomes in `{python} N_DIFF0` grants and different Dimension 1 codes in `{python} N_DIFF1`.
+- **Unit in the figures of change over time: the grant within a period.** A grant is counted once in each `{python} br.BIN_YEARS`-year period in which it has a graded record, with the grade of one record of that period (same rule).
+- **Unit of the dollar figures: the award-year.** Dollars are annual awards, added up over fiscal years; each award-year's dollars follow the grade of its own abstract.
+
 - **Labels.** Figures use plain-English labels for the rubric's codes (for example "Prognostic: risk" for `prognostic_risk`). The labels follow the code names in `data/RUBRIC.md`; the full list is in the appendix.
 - **Code families.** The main figures group the codes of Dimensions 1 and 2 into families. `data/RUBRIC.md` has no family headings, so families follow its code names: codes that share their first word form a family (for example the three `prognostic_` codes), and every other code stands alone. The appendix repeats the main tables with every code.
 - **Order.** Institutes always appear in the same order. Codes appear in the order of `data/RUBRIC.md`. Dimension 3 runs weak to strong: `{python} " → ".join(br.label(c) for c in DIM3 if c not in br.DIM3_UNRANKED)`. "`{python} br.label(br.DIM3_UNRANKED[0])`" is shown last and is not ranked: the rubric defines it as a methodological contribution, "not direct validation of a specific biomarker".
-- **Weighted shares.** The sample was drawn separately in each institute and fiscal year, at `{python} RATES` of the available grants depending on the institute, with at least `{python} br.MIN_PER_STRATUM` grants per institute-year. That minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years, so a grant stands for a different number of grants depending on its institute and year. Each counted grant is therefore weighted by (grants available in its institute-year) ÷ (counted grants in its institute-year); weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
-- **Dollars** are nominal (not adjusted for inflation). Cost is `TOTAL_COST`; for the `{python} N_SUB` sampled grants without it, `TOTAL_COST_SUB_PROJECT` is used. `{python} N_NOCOST` sampled grants have neither and add nothing. Open issue: some awards have both a parent record with `TOTAL_COST` and sub-project records in the dataset, so sub-project dollars can be counted twice.
-- **Small groups.** A share is not shown when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants. No uncertainty intervals are drawn.
-- **Colour.** Blue marks grants graded as biomarker research (Figures 1 and 2); Clinical and Research have their own colours (Figure 13). These come from `analysis/biomarker-screening/charts.py`. **Grey is a placeholder**: table shading, single-series bars and lines, and the two Step 0 exits use it until colours are chosen. Institutes are told apart by position and label, not by colour.
+- **Weighted shares.** The sample drew records, separately in each institute and fiscal year, at `{python} RATES` of the available records depending on the institute, with at least `{python} br.MIN_PER_STRATUM` per institute-year (that minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years). A grant with many fiscal years or sub-projects in the dataset therefore had more chances to be drawn than a grant with one record. Each grant is weighted by 1 ÷ (its chance of having at least one record drawn), computed from the pool size and sample size of every institute-year in which it has records; a small institute-level factor makes the counted grants also stand for the sampled grants without a usable graded record. Weights range from `{python} f"{W_MIN:.1f}"` to `{python} f"{W_MAX:.1f}"`. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
+- **Dollars** are nominal (not adjusted for inflation). Each counted record is weighted by (records available in its institute-year) ÷ (counted records in its institute-year), `{python} f"{RW_MIN:.1f}"` to `{python} f"{RW_MAX:.1f}"`. Cost is `TOTAL_COST`. The `{python} N_SUB` sampled sub-project records carry `TOTAL_COST_SUB_PROJECT` instead; for `{python} N_SUB_OUT` of them the parent award-year is also in the dataset, and its `TOTAL_COST` already holds the sub-project, so their dollars are left out. The other sub-project records keep their dollars. `{python} N_NOCOST` sampled records have no cost and add nothing. With the sub-project dollars left in, the estimate for biomarker-research grants would be `{python} USD_BEFORE`; without them it is `{python} USD_ALL`.
+- **Small groups.** A share is not shown when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grants, and a dollar amount is not shown when it rests on fewer than `{python} br.MIN_DENOM` graded award-years. The exception is "`{python} SUR_LABEL`", which is always shown, with its n. No uncertainty intervals are drawn.
+- **Colour.** All colours come from `analysis/biomarker-screening/charts.py`. Shaded tables use its light-to-dark blue ramp: darker means a larger share or more dollars. Single-series bars and lines use its blue. The three Step 0 outcomes use three steps of the ramp, darkest for biomarker research. Clinical and Research have their own colours (Figure 13). Thin grey lines are the all-institute reference. Institutes are told apart by position and label, not by colour.
 
 # Grants counted
 
 ```{python}
-fmt_table(br.accounting_table(G))
+fmt_table(br.accounting_table(R, G))
 ```
 
-**Grants without a usable abstract are dropped from every count and share in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A grant is *counted* when its abstract is usable and the grader returned valid rubric codes. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants graded as biomarker research.
+**Records without a usable abstract are dropped from every count, share and dollar amount in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A record is *counted* when its abstract is usable and the grader returned valid rubric codes; a grant is counted when at least one of its records is. The Step 0 rows of the table count grants. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grants graded as biomarker research.
 
 # 1. How many keyword-matched grants are biomarker research?
 
@@ -137,6 +156,17 @@ interp()
 # 2. Which intended biomarker uses are funded?
 
 ```{python}
+md(
+    f"::: {{.callout-important}}\n## {SUR_LABEL}: {br.small_pct(SUR['grants_share'])} of biomarker-research grants, "
+    f"{br.small_pct(SUR['usd_share'])} of the dollars\n\n"
+    f"“{SUR_LABEL}” (`{br.ALWAYS_SHOWN[0]}`) is the primary intended use of **{SUR['grants_n']} of the {SUR['grants_of']:,}** "
+    f"sampled grants graded as biomarker research. Weighted, that is **{br.small_pct(SUR['grants_share'])}** of "
+    f"biomarker-research grants, an estimated {SUR['grants_estimated']:.0f} grants among the keyword-matched grants of these "
+    f"{N_INST} institutes in {FY0}–{FY1}. Their {SUR['award_years_n']} graded award-years stand for an estimated "
+    f"**{br.usd(SUR['usd'])}** of the {USD_ALL} awarded to biomarker-research grants (**{br.small_pct(SUR['usd_share'])}**). "
+    f"These estimates rest on {SUR['grants_n']} sampled grants, so their exact size is uncertain. "
+    "Only primary Dimension 1 codes are counted.\n:::"
+)
 show("dim1_by_institute")
 interp()
 ```

@@ -8,10 +8,15 @@ Plan: ``docs/plans/2026-12-10-nih-biomarker-report.md``.
 
 Pipeline:
 
-- ``build_grants``: one row per sampled grant (metadata, abstract usability,
-  grade, sampling weight, cost).
-- ``share_table``: weighted shares (and weighted dollars, raw n) of codes
-  within groups, computed in pandas. Charts only draw these numbers.
+- ``build_tables``: ``records`` (one row per sampled record: metadata,
+  abstract usability, grade, record weight, dollars), ``grants`` (one row
+  per core project, weighted by its inclusion probability) and
+  ``grant_periods`` (one row per core project and period).
+- Units: counts and shares count each grant (core project) once; change
+  over time counts it once per period; dollars are per award-year.
+- ``share_table`` / ``dollar_table``: weighted shares and estimated dollars
+  (with raw n) of codes within groups, computed in pandas. Charts only draw
+  these numbers.
 - ``stacked_bars``, ``heat_table``, ``line_multiples``, ``amount_bars``,
   ``grouped_bars``: Altair charts with a headline, a subtitle and hover.
   Everything is visible at once; there are no filters.
@@ -26,8 +31,10 @@ groups, orders or scores codes beyond the Step 0 split RUBRIC.md defines.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from scripts import grading_report as gr
@@ -36,11 +43,6 @@ from scripts.sample_grants import assign_rate
 # ---------------------------------------------------------------------------
 # Settings (each is stated in the report's captions)
 # ---------------------------------------------------------------------------
-
-# PLACEHOLDER colour, pending Manjari's choice: analysis/biomarker-screening/
-# charts.py has no entry for the pooled 12-institute marker or for the
-# cross-matrix circles. This is the only colour defined outside charts.py.
-PLACEHOLDER_GREY = "#9A9A9A"
 
 MIN_DENOM = 30  # a point is hidden when its denominator has fewer graded grants
 BIN_YEARS = 3  # width of the fiscal-year bins in trend figures
@@ -130,12 +132,15 @@ def dim3_order(order: dict[int, list[str]]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def stratum_pools(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
-    """Grants available to the sampler per institute and fiscal year (N_h).
+def pool_records(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
+    """The records available to the sampler, one row per record.
 
     Applies ``scripts/sample_grants.py::load_grants``'s rule: keep the listed
     institutes; drop P30 grants unless NIH_SPENDING_CATS contains 'clinical'.
-    Returns columns ic, fy, pool.
+    Columns: app_id, ic, fy, core (CORE_PROJECT_NUM; the record's own id
+    where that is missing), is_sub (a sub-project record: no TOTAL_COST but
+    a TOTAL_COST_SUB_PROJECT) and parent_in_pool (a record of the same core
+    project and fiscal year with TOTAL_COST is in the pool).
     """
     u = unified.copy()
     u["ic"] = u["ADMINISTERING_IC"].astype(str).str.strip()
@@ -149,8 +154,33 @@ def stratum_pools(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
         .str.contains("clinical")
     )
     u = u[~p30 | clinical]
-    out = u.groupby(["ic", u["FY"].astype(int).rename("fy")]).size().rename("pool")
-    return out.reset_index()
+    optional = ["CORE_PROJECT_NUM", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT"]
+    u = u.reindex(columns=[*u.columns, *(c for c in optional if c not in u)])
+    app = u["APPLICATION_ID"].astype(str)
+    total = pd.to_numeric(u["TOTAL_COST"], errors="coerce")
+    sub = pd.to_numeric(u["TOTAL_COST_SUB_PROJECT"], errors="coerce")
+    p = pd.DataFrame(
+        {
+            "app_id": app,
+            "ic": u["ic"],
+            "fy": u["FY"].astype(int),
+            "core": u["CORE_PROJECT_NUM"].astype(object).fillna("record " + app),
+            "has_total": total.notna(),
+            "is_sub": total.isna() & sub.notna(),
+        }
+    )
+    p["parent_in_pool"] = p.groupby(["core", "fy"])["has_total"].transform("any")
+    return p.drop(columns="has_total").reset_index(drop=True)
+
+
+def stratum_pools(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
+    """Records available to the sampler per institute and fiscal year (N_h).
+
+    ``pool_records`` counted per cell. Returns columns ic, fy, pool.
+    """
+    u = unified.assign(APPLICATION_ID=range(len(unified)))
+    p = pool_records(u, ics)
+    return p.groupby(["ic", "fy"]).size().rename("pool").reset_index()
 
 
 def expected_cell_sizes(
@@ -211,7 +241,7 @@ def assemble_grants(
     ic_names: dict[str, str],
     grant_category,
 ) -> pd.DataFrame:
-    """One row per sampled grant.
+    """One row per sampled record (an award-year, or a sub-project of one).
 
     sample: the sample CSV (APPLICATION_ID, FY, ADMINISTERING_IC, TOTAL_COST,
     HAS_ABSTRACT). status: ``grading_report.abstract_status`` output. grades:
@@ -220,9 +250,12 @@ def assemble_grants(
     NIH_SPENDING_CATS, TOTAL_COST_SUB_PROJECT).
 
     ``cost`` is TOTAL_COST, or TOTAL_COST_SUB_PROJECT where TOTAL_COST is
-    missing (``cost_source`` says which); nominal dollars. ``counted`` marks
-    grants with a valid grade and a usable abstract. Weights are added from
-    the unified dataset's institute-year pools.
+    missing (``cost_source`` says which); nominal dollars. ``dollars`` is
+    ``cost`` with sub-project records set to zero when their parent
+    award-year is in the pool (the parent's TOTAL_COST already holds them).
+    ``counted`` marks records with a valid grade and a usable abstract.
+    ``core`` is the core project; record weights come from the unified
+    dataset's institute-year pools.
     """
     g = pd.DataFrame(
         {
@@ -267,8 +300,91 @@ def assemble_grants(
     start = int(g["fy"].min())
     g["period"] = [period_label(fy, start) for fy in g["fy"]]
 
-    ics = sorted(g["ic"].unique())
-    return add_weights(g, stratum_pools(unified, ics))
+    pool = pool_records(unified, sorted(g["ic"].unique()))
+    g = g.merge(
+        pool[["app_id", "core", "is_sub", "parent_in_pool"]], on="app_id", how="left"
+    )
+    g["core"] = g["core"].fillna("record " + g["app_id"])
+    for c in ("is_sub", "parent_in_pool"):
+        g[c] = g[c].fillna(False).astype(bool)
+    g["dollars"] = g["cost"].where(~(g["is_sub"] & g["parent_in_pool"]), 0.0)
+    pools = pool.groupby(["ic", "fy"]).size().rename("pool").reset_index()
+    return add_weights(g, pools)
+
+
+GRADE_COLUMNS = ["step0", "past_step0", "dim1_primary", "dim2_primary", "dim3_code"]
+
+
+def _log_none_sampled(pool: pd.Series, n: pd.Series, k: pd.Series) -> pd.Series:
+    """log P(none of k given records is among n drawn from pool, no replacement)."""
+    lg = np.vectorize(math.lgamma)
+    N, n, k = (x.to_numpy(float) for x in (pool, n, k))
+    ok = N - k >= n
+    a, b = np.where(ok, N - k, 1.0), np.where(ok, N - k - n, 0.0)
+    out = lg(a + 1) - lg(b + 1) - lg(N + 1) + lg(N - n + 1)
+    return pd.Series(np.where(ok, out, -np.inf), index=pool.index)
+
+
+def core_units(
+    records: pd.DataFrame, pool: pd.DataFrame, by_period: bool = False
+) -> pd.DataFrame:
+    """One row per core project (or per core project and period), weighted.
+
+    records: ``assemble_grants`` output. pool: ``pool_records``.
+
+    The sample drew records, so a core project with several records in the
+    pool had several chances to be drawn. Its inclusion probability is
+    1 - P(none of its pool records was drawn), from each institute-year's
+    pool size and sample size; draws in different institute-years are
+    independent. The weight is 1 / that probability, times an institute
+    factor that makes the counted core projects also stand for the sampled
+    ones without a counted record.
+
+    The core project takes the grade, institute and category of ONE of its
+    counted records: a parent record before a sub-project record, then the
+    most recent fiscal year, then the lowest record id. With ``by_period``
+    the unit is the core project within a period: it is counted once in each
+    period where it has a counted record, with that period's records only.
+
+    Adds ``records`` (counted records of the unit) and ``differs_step0`` /
+    ``differs_dim1`` (its counted records do not all carry the same code).
+    """
+    keys = ["core", "period"] if by_period else ["core"]
+    start = int(records["fy"].min())
+    n_h = records.groupby(["ic", "fy"]).size().rename("n_h").reset_index()
+    cells = pool.groupby(["ic", "fy"]).size().rename("pool").reset_index()
+    cells = cells.merge(n_h, on=["ic", "fy"], how="left").fillna({"n_h": 0})
+    p = pool[pool["core"].isin(set(records["core"]))].copy()
+    p["period"] = [period_label(fy, start) for fy in p["fy"]]
+    k = p.groupby([*keys, "ic", "fy"]).size().rename("k").reset_index()
+    k = k.merge(cells, on=["ic", "fy"], how="left")
+    k["log_none"] = _log_none_sampled(k["pool"], k["n_h"], k["k"])
+    prob = (1 - np.exp(k.groupby(keys)["log_none"].sum())).rename("prob")
+
+    first = ["is_sub", "fy", "app_id_num"]
+    r = records.assign(app_id_num=pd.to_numeric(records["app_id"], errors="coerce"))
+    r = r.sort_values(first, ascending=[True, False, True])
+    sampled = r.drop_duplicates(keys)[[*keys, "ic"]].merge(
+        prob.reset_index(), on=keys, how="left"
+    )
+    c = r[r["counted"]]
+    units = c.drop_duplicates(keys).drop(
+        columns=["weight", "pool", "n_h", "cost", "dollars", "app_id_num"],
+        errors="ignore",
+    )
+    extra = c.groupby(keys).agg(
+        records=("app_id", "size"),
+        differs_step0=("step0", lambda x: x.nunique() > 1),
+        differs_dim1=("dim1_primary", lambda x: x.nunique() > 1),
+    )
+    units = units.merge(extra.reset_index(), on=keys).merge(
+        prob.reset_index(), on=keys, how="left"
+    )
+    base = (1 / sampled.set_index("ic")["prob"]).groupby(level=0).sum()
+    got = (1 / units.set_index("ic")["prob"]).groupby(level=0).sum()
+    units["weight"] = (1 / units["prob"]) * units["ic"].map(base / got)
+    units["cost"] = np.nan
+    return units.reset_index(drop=True)
 
 
 def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFrame:
@@ -281,8 +397,12 @@ def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFr
     return g
 
 
-def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
-    """``assemble_grants`` for one run in ``grading_report.RUNS``, read from disk."""
+def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
+    """The report's three tables for one run in ``grading_report.RUNS``.
+
+    ``unit_tables`` (records, grants, grant_periods) plus ``pool``
+    (``pool_records``).
+    """
     root = Path(root)
     spec = gr.RUNS[run]
     sample_path = root / gr.SAMPLES[spec["sample"]]["path"]
@@ -298,11 +418,13 @@ def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
             "ADMINISTERING_IC",
             "ACTIVITY",
             "NIH_SPENDING_CATS",
+            "CORE_PROJECT_NUM",
+            "TOTAL_COST",
             "TOTAL_COST_SUB_PROJECT",
         ],
         low_memory=False,
     )
-    return assemble_grants(
+    records = assemble_grants(
         sample,
         status,
         grades,
@@ -310,22 +432,34 @@ def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
         screening.charts.IC_CODE_TO_NAME,
         screening.utils.grant_category,
     )
+    pool = pool_records(unified, sorted(records["ic"].unique()))
+    return {**unit_tables(records, pool, rubric_order()), "pool": pool}
 
 
-def accounting_table(grants: pd.DataFrame) -> pd.DataFrame:
-    """Sampled -> has abstract -> valid grade -> usable abstract -> Step 0."""
-    has = grants["has_abstract"]
-    valid = has & (grants["status"] == "valid")
-    counted = grants["counted"]
+def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
+    """The record table of ``build_tables``."""
+    return build_tables(root, run, screening)["records"]
+
+
+def accounting_table(records: pd.DataFrame, grants: pd.DataFrame) -> pd.DataFrame:
+    """Records sampled -> graded -> counted, then the grants they belong to.
+
+    records: ``assemble_grants``. grants: ``core_units`` (one row per core
+    project with a counted record).
+    """
+    has = records["has_abstract"]
+    valid = has & (records["status"] == "valid")
+    counted = records["counted"]
     rows = [
-        ("Grants sampled", len(grants)),
+        ("Records sampled (award-years and sub-projects)", len(records)),
         ("with an abstract (sent to the grader)", int(has.sum())),
         ("with a valid grade", int(valid.sum())),
-        ("with a usable abstract (counted in this report)", int(counted.sum())),
+        ("with a usable abstract (counted records)", int(counted.sum())),
+        ("Grants (core projects) these records belong to", len(grants)),
     ]
     for s in STEP0_ORDER:
         rows.append((f"Step 0: {LABELS[s]}", int((grants["step0"] == s).sum())))
-    return pd.DataFrame(rows, columns=["", "grants"])
+    return pd.DataFrame(rows, columns=["", "count"])
 
 
 # ---------------------------------------------------------------------------
@@ -367,7 +501,7 @@ LABELS = {
     "observational_cohort": "Observational: cohort",
     "observational_longitudinal": "Observational: longitudinal",
     "observational_case_cohort": "Observational: case-cohort",
-    "observational_quasi": "Observational: quasi-experimental",
+    "observational_quasi": "Observational: quasi",
     "experimental_singlearm": "Experimental: single-arm",
     "experimental_rct": "Experimental: randomized controlled trial",
     "experimental_perturbation": "Experimental: perturbation",
@@ -448,15 +582,18 @@ def share_table(
     by: str | None = None,
     by_order: list[str] | None = None,
     pooled: bool = False,
+    keep: tuple[str, ...] = (),
 ) -> pd.DataFrame:
     """Weighted share of each code within each ``by`` group.
 
     Returns one row per (group, code), completed with zeros: ``w`` (sum of
-    weights), ``usd`` (sum of weight x cost), ``n`` (raw graded grants),
-    ``n_denom`` (raw graded grants in the group), ``share`` (w / group w),
-    ``small`` (group has fewer than MIN_DENOM graded grants; its shares are
-    set to missing). Without ``by`` there is one group, POOLED. With
-    ``pooled`` a POOLED group (all groups together) is added first.
+    weights), ``usd`` (sum of weight x cost), ``n`` (raw rows), ``n_denom``
+    (raw rows in the group), ``share`` (w / group w), ``few`` (group has
+    fewer than MIN_DENOM rows) and ``small`` (few, and the group is not in
+    ``keep``: its shares are set to missing). Without ``by`` there is one
+    group, POOLED. With ``pooled`` a POOLED group (all groups together) is
+    added first. The rows of ``grants`` are the unit: core projects for
+    ``core_units`` tables, records for the record table.
     """
     g = grants[(grants["weight"] > 0) & grants[code].isin(order)]
     if by is None:
@@ -476,9 +613,36 @@ def share_table(
     tot = t.groupby(by)[["w", "n"]].transform("sum")
     t["n"] = t["n"].astype(int)
     t["n_denom"] = tot["n"].astype(int)
-    t["small"] = t["n_denom"] < MIN_DENOM
-    t["share"] = (t["w"] / tot["w"]).where(~t["small"])
+    t["few"] = t["n_denom"] < MIN_DENOM
+    t["small"] = t["few"] & ~t[by].isin(keep)
+    t["share"] = (t["w"] / tot["w"]).where(~t["small"] & (tot["w"] > 0))
     return t
+
+
+def dollar_table(
+    records: pd.DataFrame,
+    code: str,
+    order: list[str],
+    by: str | None = None,
+    by_order: list[str] | None = None,
+    keep: tuple[str, ...] = (),
+) -> pd.DataFrame:
+    """Estimated dollars per code (and group): sum of record weight x dollars.
+
+    The unit is the award-year: every counted record with dollars counts, a
+    sub-project record only when its parent award-year is not in the pool
+    (``assemble_grants``'s ``dollars``). ``n`` is the number of such records
+    in the cell. A cell resting on fewer than MIN_DENOM records is ``few``;
+    it is ``small`` (``usd_shown`` missing) unless its code is in ``keep``.
+    ``usd_share`` is the cell's share of its group's dollars.
+    """
+    r = records[records["dollars"].fillna(0) > 0]
+    t = share_table(r.assign(cost=r["dollars"]), code, order, by=by, by_order=by_order)
+    t["few"] = t["n"] < MIN_DENOM
+    t["small"] = t["few"] & ~t[code].isin(keep)
+    t["usd_shown"] = t["usd"].where(~t["small"])
+    t["usd_share"] = t["usd"] / t.groupby(t.columns[0])["usd"].transform("sum")
+    return t.drop(columns="share")
 
 
 def share_of(
@@ -494,13 +658,19 @@ def share_of(
 # Charts (Altair). They draw precomputed numbers; hover adds detail only.
 # ---------------------------------------------------------------------------
 
-# Second placeholder (lighter), also pending Manjari's choice: used with
-# PLACEHOLDER_GREY for the two Step 0 exits beside the biomarker-research blue.
-PLACEHOLDER_GREY_LIGHT = "#D2D2D2"
-# Chrome (text, grid): neutral inks, not data colours.
+# Chrome (text, grid, reference line): neutral inks, not data colours. Every
+# data colour is passed in from analysis/biomarker-screening/charts.py.
 INK, INK_SOFT, GRID = "#222222", "#5F5F5F", "#E9E9E9"
+REFERENCE = "#C9C9C9"
+SURFACE = "#FFFFFF"
+# A shaded cell at or above this fraction of the table's largest value is
+# dark enough to need white text.
+WHITE_TEXT_FROM = 0.5
+# Shown even when it rests on few grants (Manjari, 2026-12-11), with its n.
+ALWAYS_SHOWN = ("surrogate_endpoint",)
 FONT = "Helvetica Neue, Helvetica, Arial, sans-serif"
 TOO_FEW = "too few grants"
+FEW = "few grants"
 N_COLUMN = "Grants (n)"
 
 
@@ -652,6 +822,7 @@ def heat_table(
     col_order: list[str],
     title: str,
     subtitle: str,
+    ramp: list[str],
     value: str = "share",
     col_labels: dict[str, str] | None = None,
     row_labels: dict[str, str] | None = None,
@@ -664,13 +835,17 @@ def heat_table(
 ):
     """A shaded table: the number is printed in every cell.
 
-    table: a ``share_table`` (tidy). value: 'share' (printed as %) or 'usd'
-    (printed as $M/$B). Shading runs from the surface colour to
-    PLACEHOLDER_GREY. With ``row_n`` the groups of the table are the rows and
-    a last column gives each row's raw n; rows with too few grants say so.
+    table: a ``share_table`` (value 'share', printed as %) or a
+    ``dollar_table`` (value 'usd_shown', printed as $M/$B; ``unit`` is then
+    'award-years'). Shading runs from the surface colour through ``ramp``
+    (light to dark); dark cells get white text. With ``row_n`` the groups of
+    the table are the rows and a last column gives each row's raw n; rows
+    with few grants say so.
     """
     alt = _alt()
-    fmt = pct if value == "share" else usd
+    money = value != "share"
+    fmt = usd if money else pct
+    unit = "award-years" if money else "grants"
     row_labels = {**LABELS, **(row_labels or {})}
     col_labels = {**LABELS, **(col_labels or {})}
     t = table.copy()
@@ -678,6 +853,11 @@ def heat_table(
     t["c"] = t[col].map(col_labels).fillna(t[col])
     t["text"] = t[value].map(fmt)
     t["shade"] = t[value].fillna(0.0)
+    vmax = float(t["shade"].max()) or 1.0
+    t["ink"] = [SURFACE if v >= WHITE_TEXT_FROM * vmax else INK for v in t["shade"]]
+    t["hover"] = [
+        x or f"not shown: fewer than {MIN_DENOM} graded {unit}" for x in t["text"]
+    ]
     rows = [row_labels.get(r, r) for r in row_order]
     cols = [col_labels.get(c, c) for c in col_order]
     w, h = cell
@@ -711,13 +891,17 @@ def heat_table(
         ),
     )
     base = alt.Chart(t)
-    vmax = float(t["shade"].max()) or 1.0
-    cells = base.mark_rect(stroke="white", strokeWidth=2).encode(
+    stops = [SURFACE, *ramp]
+    cells = base.mark_rect(stroke=SURFACE, strokeWidth=2).encode(
         y=y,
         x=x,
-        color=alt.Color(
+        fill=alt.Fill(
             "shade:Q",
-            scale=alt.Scale(domain=[0, vmax], range=["#FFFFFF", PLACEHOLDER_GREY]),
+            scale=alt.Scale(
+                domain=[vmax * i / (len(stops) - 1) for i in range(len(stops))],
+                range=stops,
+                interpolate="lab",
+            ),
             legend=None,
         ),
         tooltip=[
@@ -726,29 +910,41 @@ def heat_table(
             alt.Tooltip("c:N", title=hover[1]),
             alt.Tooltip(f"{col}:N", title=f"{hover[1]} (rubric code)"),
             alt.Tooltip(
-                "text:N",
-                title="Weighted share" if value == "share" else "Estimated dollars",
+                "hover:N", title="Estimated dollars" if money else "Weighted share"
             ),
-            alt.Tooltip("n:Q", title="Graded grants in this cell (raw n)", format=","),
-            alt.Tooltip(
-                "n_denom:Q", title="Graded grants in the group (raw n)", format=","
+            alt.Tooltip("n:Q", title=f"Graded {unit} in this cell (raw n)", format=","),
+            *(
+                []
+                if money
+                else [
+                    alt.Tooltip(
+                        "n_denom:Q",
+                        title="Graded grants in the group (raw n)",
+                        format=",",
+                    )
+                ]
             ),
         ],
     )
-    text = base.mark_text(fontSize=13 if w >= 48 else 12, color=INK).encode(
-        y=y, x=x, text="text:N"
+    text = base.mark_text(fontSize=13 if w >= 48 else 12).encode(
+        y=y, x=x, text="text:N", color=alt.Color("ink:N", scale=None)
     )
     layers = [cells, text]
     if row_n:
         n = t.drop_duplicates(row).copy()
         n["text"] = [
-            f"{v:,}" + (f"  ({TOO_FEW})" if small else "")
-            for v, small in zip(n["n_denom"], n["small"])
+            f"{v:,}" + (f"  ({TOO_FEW})" if small else f"  ({FEW})" if few else "")
+            for v, small, few in zip(n["n_denom"], n["small"], n["few"])
         ]
         n["c"] = N_COLUMN
         layers.append(
             alt.Chart(n)
-            .mark_text(fontSize=13, color=INK_SOFT)
+            .mark_text(
+                fontSize=13,
+                color=INK_SOFT,
+                align="center" if w >= 80 else "left",
+                dx=0 if w >= 80 else 8 - w // 2,
+            )
             .encode(y=y, x=x, text="text:N")
         )
     chart = alt.layer(*layers).properties(width=w * len(xdomain), height=h * len(rows))
@@ -763,19 +959,21 @@ def line_multiples(
     periods: list[str],
     title: str,
     subtitle: str,
+    color: str,
     panel_labels: dict[str, str] | None = None,
-    colors: dict[str, str] | None = None,
     reference: pd.DataFrame | None = None,
     columns: int = 5,
     size: tuple[int, int] = (114, 110),
     panel_subtitles: bool = False,
+    label_from: int = 0,
 ):
     """Change over time: one panel per item, ALL panels on the same axes.
 
-    table: tidy rows (panel, period, share, n, n_denom). First and last
-    values are printed. colors: panel -> line colour (default
-    PLACEHOLDER_GREY). reference: one series (period, share) drawn thin and
-    light in every panel for comparison.
+    table: tidy rows (panel, period, share, n, n_denom). The values of
+    period number ``label_from`` and of the last period are printed; earlier
+    periods are drawn with a dashed line and hollow points (shown, but not
+    what the headline compares). reference: one series (period, share)
+    drawn thin and light in every panel for comparison.
     """
     alt = _alt()
     panel_labels = {**LABELS, **(panel_labels or {})}
@@ -790,7 +988,9 @@ def line_multiples(
     ymax = step * (int(top / step - 1e-9) + 1)
     ticks = [round(step * i, 2) for i in range(int(round(ymax / step)) + 1)]
     last = len(periods) - 1
-    ends = {0: periods[0], last: periods[-1]}
+    first = min(label_from, last)
+    t["dot"] = [SURFACE if x < first else color for x in t["x"]]
+    ends = {first: periods[first], last: periods[-1]}
     lab = " : ".join(
         f"datum.value == {i} ? '{p.replace('FY', '').replace('-', '–')}'"
         for i, p in ends.items()
@@ -800,7 +1000,7 @@ def line_multiples(
         title=None,
         scale=alt.Scale(domain=[-0.6, last + 0.6], nice=False),
         axis=alt.Axis(
-            values=[0, last], labelExpr=f"{lab} : ''", grid=False, labelFontSize=11
+            values=[first, last], labelExpr=f"{lab} : ''", grid=False, labelFontSize=11
         ),
     )
     yenc = alt.Y(
@@ -814,19 +1014,29 @@ def line_multiples(
     charts = []
     for p in panel_order:
         d = t[t[panel] == p]
-        color = (colors or {}).get(p, PLACEHOLDER_GREY)
         layers = []
         if reference is not None:
             r = reference.assign(x=reference["period"].map(periods.index))
             layers.append(
                 alt.Chart(r)
-                .mark_line(strokeWidth=1.2, color="#C9C9C9")
+                .mark_line(strokeWidth=1.2, color=REFERENCE)
                 .encode(x=xenc, y=yenc)
             )
         base = alt.Chart(d).encode(x=xenc, y=yenc)
-        layers.append(base.mark_line(strokeWidth=2.2, color=color))
+        if first:
+            layers.append(
+                base.transform_filter(f"datum.x <= {first}").mark_line(
+                    strokeWidth=1.6, color=color, strokeDash=[3, 3]
+                )
+            )
         layers.append(
-            base.mark_point(filled=True, size=34, color=color, opacity=1).encode(
+            base.transform_filter(f"datum.x >= {first}").mark_line(
+                strokeWidth=2.2, color=color
+            )
+        )
+        layers.append(
+            base.mark_point(size=34, color=color, opacity=1, strokeWidth=1.6).encode(
+                fill=alt.Fill("dot:N", scale=None),
                 tooltip=[
                     alt.Tooltip(f"{panel}:N", title="Rubric code / institute"),
                     alt.Tooltip("years:N", title="Fiscal years"),
@@ -837,11 +1047,12 @@ def line_multiples(
                         title="Graded grants in the period (raw n)",
                         format=",",
                     ),
-                ]
+                ],
             )
         )
         by_x = d.set_index("x")["share"]
-        for i, j, align, dx in ((0, 1, "left", -2), (last, last - 1, "right", 2)):
+        start = (first, first + 1, "center", 0) if first else (0, 1, "left", -2)
+        for i, j, align, dx in (start, (last, last - 1, "right", 2)):
             # Put the label on the side the line is NOT heading to.
             below = j in by_x.index and i in by_x.index and by_x[j] > by_x[i]
             below = bool(below and by_x[i] > 0.2 * ymax)  # keep clear of the axis
@@ -889,17 +1100,38 @@ def line_multiples(
 def amount_bars(
     table: pd.DataFrame,
     code: str,
-    order: list[str],
     title: str,
     subtitle: str,
+    color: str,
     width: int = 480,
 ):
-    """Amounts: one horizontal bar per code (table's ``usd``), $ at the bar end."""
+    """Amounts: one horizontal bar per code, largest first, $ at the bar end.
+
+    table: a pooled ``dollar_table``. Codes whose estimate rests on fewer
+    than MIN_DENOM award-years have no bar and say so; those kept anyway
+    (``few`` but not ``small``) have a bar and their n printed beside it.
+    """
     alt = _alt()
-    t = table.copy()
+    t = table.sort_values(["small", "usd"], ascending=[True, False]).copy()
     t["r"] = t[code].map(label)
-    t["text"] = t["usd"].map(usd)
-    rows = [label(c) for c in order]
+    t["bar"] = t["usd_shown"].fillna(0.0)
+    t["text"] = [
+        f"{TOO_FEW.replace('grants', 'award-years')} (n = {n:,})"
+        if small
+        else f"{usd(v)}  ({n:,} award-years; rests on few grants)"
+        if few
+        else usd(v)
+        for v, n, small, few in zip(t["usd"], t["n"], t["small"], t["few"])
+    ]
+    t["ink"] = [INK_SOFT if x else INK for x in t["few"]]
+    t["hover"] = [
+        usd(v) if not small else "not shown" for v, small in zip(t["usd"], t["small"])
+    ]
+    t["share_text"] = [
+        "" if small else ("<1%" if v < 0.005 else f"{v:.0%}")
+        for v, small in zip(t["usd_share"], t["small"])
+    ]
+    rows = list(t["r"])
     y = alt.Y(
         "r:N",
         sort=rows,
@@ -908,7 +1140,7 @@ def amount_bars(
         axis=alt.Axis(domain=False, ticks=False, labelPadding=8),
     )
     x = alt.X(
-        "usd:Q",
+        "bar:Q",
         title=None,
         axis=alt.Axis(
             labelExpr="datum.value == 0 ? '$0' : '$' + format(datum.value / 1e9, '.0f') + 'B'",
@@ -918,18 +1150,19 @@ def amount_bars(
         ),
     )
     base = alt.Chart(t)
-    bars = base.mark_bar(size=18, color=PLACEHOLDER_GREY, cornerRadiusEnd=3).encode(
+    bars = base.mark_bar(size=18, color=color, cornerRadiusEnd=3).encode(
         y=y,
         x=x,
         tooltip=[
             alt.Tooltip("r:N", title="Intended use"),
             alt.Tooltip(f"{code}:N", title="Rubric code"),
-            alt.Tooltip("text:N", title="Estimated dollars"),
-            alt.Tooltip("n:Q", title="Graded grants (raw n)", format=","),
+            alt.Tooltip("hover:N", title="Estimated dollars"),
+            alt.Tooltip("share_text:N", title="Share of the dollars shown"),
+            alt.Tooltip("n:Q", title="Graded award-years (raw n)", format=","),
         ],
     )
-    text = base.mark_text(align="left", dx=5, fontSize=12, color=INK).encode(
-        y=y, x="usd:Q", text="text:N"
+    text = base.mark_text(align="left", dx=5, fontSize=12).encode(
+        y=y, x="bar:Q", text="text:N", color=alt.Color("ink:N", scale=None)
     )
     chart = alt.layer(bars, text).properties(width=width, height=alt.Step(28))
     return _finish(chart, title, subtitle, width_chars=int((width + 250) / 6.4))
@@ -1029,27 +1262,81 @@ def _years(period: str) -> str:
     return period.replace("-", "–")
 
 
+def unit_tables(
+    records: pd.DataFrame, pool: pd.DataFrame, order: dict[int, list[str]]
+) -> dict[str, pd.DataFrame]:
+    """The three tables the figures read, with code families added.
+
+    records: one row per sampled record (dollar figures; unit award-year).
+    grants: one row per core project (counts and shares).
+    grant_periods: one row per core project and period (change over time).
+    """
+    return {
+        "records": add_families(records, order),
+        "grants": add_families(core_units(records, pool), order),
+        "grant_periods": add_families(core_units(records, pool, by_period=True), order),
+    }
+
+
+def surrogate_summary(tables: dict[str, pd.DataFrame]) -> dict:
+    """The numbers behind the surrogate-endpoint callout (primary codes only)."""
+    code = ALWAYS_SHOWN[0]
+    P = tables["grants"][tables["grants"]["past_step0"]]
+    hit = P["dim1_primary"] == code
+    d = dollar_table(
+        tables["records"][tables["records"]["past_step0"]], "dim1_primary", [code]
+    )
+    R = tables["records"]
+    all_usd = float((R["weight"] * R["dollars"].fillna(0))[R["past_step0"]].sum())
+    return {
+        "grants_n": int(hit.sum()),
+        "grants_of": int(len(P)),
+        "grants_share": float(P.loc[hit, "weight"].sum() / P["weight"].sum()),
+        "grants_estimated": float(P.loc[hit, "weight"].sum()),
+        "award_years_n": int(d["n"].iloc[0]),
+        "usd": float(d["usd"].iloc[0]),
+        "usd_of": all_usd,
+        "usd_share": float(d["usd"].iloc[0] / all_usd),
+    }
+
+
+def small_pct(v: float) -> str:
+    """Percent with one decimal, for shares below 1%."""
+    return f"{v:.1%}"
+
+
 def build_figures(
-    grants: pd.DataFrame,
+    tables: dict[str, pd.DataFrame],
     order: dict[int, list[str]],
     institutes: list[str],
     institute_labels: dict[str, str],
     category_colors: dict[str, str],
     core_color: str,
+    ramp: list[str],
 ) -> list[dict]:
     """Every figure of the report, in order.
 
-    grants: ``build_grants`` + ``add_families``. institutes: short names in
-    the fixed institute order (charts.py). institute_labels:
-    short name -> full label. Returns dicts with id, section, chart and
-    notes (denominator and reading notes shown under the figure). Headlines
-    are computed from the numbers drawn.
+    tables: ``unit_tables``. institutes: short names in the fixed institute
+    order (charts.py). institute_labels: short name -> full label. ramp: the
+    sequential blue ramp of charts.py, light to dark. Returns dicts with id,
+    section, chart and notes (unit, denominator and reading notes shown
+    under the figure). Headlines are computed from the numbers drawn.
+
+    Units: shares count each grant (core project) once; change over time
+    counts it once per period; dollars are per award-year.
     """
-    C, P = grants[grants["counted"]], grants[grants["past_step0"]]
+    C = tables["grants"]
+    P = C[C["past_step0"]]
+    CT = tables["grant_periods"]
+    PT = CT[CT["past_step0"]]
+    R = tables["records"]
+    RP = R[R["past_step0"]]
     inst = [i for i in institutes if i in set(C["institute"])]
     k = len(inst)
-    periods = sorted(C["period"].unique())
-    p0, p1 = periods[0], periods[-1]
+    periods = sorted(CT["period"].unique())
+    last = len(periods) - 1
+    a = 1 if last >= 2 else 0  # headline start: skip the first period
+    p0, pa, p1 = periods[0], periods[a], periods[-1]
     d1 = dim1_use_codes(order)
     d2, d3 = order[2], dim3_order(order)
     fam1, fam2 = code_families(d1), code_families(d2)
@@ -1057,12 +1344,23 @@ def build_figures(
     cats = list(category_colors)
     col_short = {POOLED: f"All {k}"}
     row_full = {**institute_labels, POOLED: POOLED}
-    span = f"FY{int(C['fy'].min())}–{int(C['fy'].max())}"
+    span = f"FY{int(R['fy'].min())}–{int(R['fy'].max())}"
     n_c, n_p = f"{len(C):,}", f"{len(P):,}"
-    base_c = f"Sample-weighted share of the {n_c} graded grants (keyword-matched, {k} NIH institutes, {span})."
-    base_p = f"Sample-weighted share of the {n_p} grants graded as biomarker research ({k} NIH institutes, {span})."
+    unit_g = "Unit: the grant (core project), counted once."
+    unit_t = (
+        "Unit: the grant (core project), counted once in each period in which it has a graded award; "
+        "within the period it takes the grade of one award."
+    )
+    unit_d = "Unit: the award-year (one fiscal year of a grant); dollars are annual awards, added up over fiscal years."
+    base_c = f"Weighted share of the {n_c} graded grants (keyword-matched, {k} NIH institutes, {span}). {unit_g}"
+    base_p = f"Weighted share of the {n_p} grants graded as biomarker research ({k} NIH institutes, {span}). {unit_g}"
     hover = "Hover for rubric codes and raw counts."
     d3_note = f"Evidence strength runs weak to strong, left to right or top to bottom; “{label(DIM3_UNRANKED[0])}” is not ranked."
+    early = (
+        f"{_years(p0)} is drawn dashed with hollow points and is left out of the headline comparison."
+        if a
+        else ""
+    )
     figs: list[dict] = []
 
     def add(fid, section, chart, notes):
@@ -1070,6 +1368,14 @@ def build_figures(
 
     def by_period(frame, code, codes):
         return share_table(frame, code, codes, by="period", by_order=periods)
+
+    def kept_note(t, col):
+        """Sentence naming rows shown although they rest on few grants."""
+        rows = list(dict.fromkeys(t.loc[t["few"] & ~t["small"], col]))
+        if not rows:
+            return ""
+        names = ", ".join(f"“{label(r)}”" for r in rows)
+        return f" {names} is shown although it has fewer than {MIN_DENOM}: its numbers rest on few grants."
 
     # 1. Step 0 by institute -------------------------------------------------
     t = share_table(C, "step0", STEP0_ORDER, by="institute", by_order=inst, pooled=True)
@@ -1084,9 +1390,9 @@ def build_figures(
             row_full,
             "step0",
             {
-                BIOMARKER: core_color,
-                "disease_non_biomarker": PLACEHOLDER_GREY,
-                "not_applicable": PLACEHOLDER_GREY_LIGHT,
+                BIOMARKER: ramp[-2],
+                "disease_non_biomarker": ramp[2],
+                "not_applicable": ramp[0],
             },
             {BIOMARKER},
             f"{pct(share_of(t, 'step0', BIOMARKER))} of keyword-matched grants are graded as biomarker research, "
@@ -1097,14 +1403,14 @@ def build_figures(
     )
 
     # 2. Step 0 over time, per institute ------------------------------------
-    pooled = by_period(C, "step0", STEP0_ORDER)
+    pooled = by_period(CT, "step0", STEP0_ORDER)
     pooled = pooled[pooled["step0"] == BIOMARKER].assign(institute=POOLED)
     parts = [pooled]
     for i in inst:
-        x = by_period(C[C["institute"] == i], "step0", STEP0_ORDER)
+        x = by_period(CT[CT["institute"] == i], "step0", STEP0_ORDER)
         parts.append(x[x["step0"] == BIOMARKER].assign(institute=i))
     t = pd.concat(parts, ignore_index=True)
-    a0 = float(pooled.loc[pooled["period"] == p0, "share"].iloc[0])
+    a0 = float(pooled.loc[pooled["period"] == pa, "share"].iloc[0])
     a1 = float(pooled.loc[pooled["period"] == p1, "share"].iloc[0])
     add(
         "step0_over_time",
@@ -1114,16 +1420,18 @@ def build_figures(
             "institute",
             [POOLED, *inst],
             periods,
-            f"The biomarker-research share of keyword-matched grants went from {pct(a0)} in {_years(p0)} "
+            f"The biomarker-research share of keyword-matched grants went from {pct(a0)} in {_years(pa)} "
             f"to {pct(a1)} in {_years(p1)}",
             f"Share of graded grants that are graded as biomarker research, by {BIN_YEARS}-fiscal-year period. "
             f"Blue line: the institute. Thin grey line: all {k} institutes, for comparison. All panels share the same axes.",
+            core_color,
             panel_labels=row_full,
-            colors=dict.fromkeys([POOLED, *inst], core_color),
             reference=pooled,
             panel_subtitles=True,
+            label_from=a,
         ),
-        f"{base_c} The first and last periods are labelled. {hover}",
+        f"{unit_t} Weighted shares, keyword-matched grants of {k} NIH institutes. "
+        f"The values of {_years(pa)} and {_years(p1)} are printed. {early} {hover}",
     )
 
     # 3. Intended use by institute ------------------------------------------
@@ -1142,6 +1450,7 @@ def build_figures(
                 f"{_short(top.iloc[0][code])} ({pct(top.iloc[0]['share'])}) and {_short(top.iloc[1][code])} "
                 f"({pct(top.iloc[1]['share'])}) are the most common {what}",
                 f"Each column is one institute's biomarker-research grants and sums to 100%. Darker = larger share. {base_p}",
+                ramp,
                 col_labels=col_short,
                 bold_col=POOLED,
                 hover=("Code", "Institute"),
@@ -1155,31 +1464,37 @@ def build_figures(
 
     # 4-5. Dollars -------------------------------------------------------------
     dollar_note = (
-        f"Sample-weighted estimates (sum of weight × cost over the graded sample) for the keyword-matched grants of "
-        f"these {k} institutes, not exact totals. Nominal dollars, {span}. Cost is TOTAL_COST, or TOTAL_COST_SUB_PROJECT "
-        "where that is missing; sub-project dollars can be counted twice when an award's parent record is also in the dataset."
+        f"{unit_d} Estimates for the keyword-matched awards of these {k} institutes (sum of record weight × cost over "
+        f"the graded sample), not exact totals. Nominal dollars, {span}. An award-year's dollars follow the grade of its "
+        "own abstract. A sub-project's cost is left out when its parent award-year is in the dataset, because the "
+        f"parent's total already holds it. An amount resting on fewer than {MIN_DENOM} graded award-years is not shown"
     )
+    sur = surrogate_summary(tables)
+    sur_code = ALWAYS_SHOWN[0]
 
-    def dollars_pooled(fid, section, code, codes):
-        t = share_table(P, code, codes)
-        top = t.sort_values("usd", ascending=False).iloc[0]
+    def dollars_pooled(fid, section, code, codes, title=None):
+        t = dollar_table(RP, code, codes, keep=ALWAYS_SHOWN)
         add(
             fid,
             section,
             amount_bars(
                 t,
                 code,
-                codes,
-                f"An estimated {usd(t['usd'].sum())} went to grants graded as biomarker research; "
-                f"{_short(top[code]).lower()} uses received the most, {usd(top['usd'])}",
-                f"Estimated total cost of biomarker-research grants by intended use, all {k} institutes, {span}, nominal dollars.",
+                title
+                or f"{_short(sur_code)} uses received an estimated {usd(sur['usd'])} of the {usd(sur['usd_of'])} "
+                f"awarded to biomarker-research grants ({small_pct(sur['usd_share'])})",
+                f"Estimated dollars awarded to biomarker-research grants by intended use, all {k} institutes, {span}, "
+                "nominal dollars, largest first.",
+                core_color,
             ),
-            dollar_note + " " + hover,
+            f"{dollar_note}, except “{label(sur_code)}”, which is shown with its n. {hover}",
         )
 
     dollars_pooled("dim1_dollars", "dollars", "dim1_family", f1)
-    t = share_table(P, "dim1_family", f1, by="institute", by_order=inst)
-    top = t.sort_values("usd", ascending=False).iloc[0]
+    t = dollar_table(
+        RP, "dim1_family", f1, by="institute", by_order=inst, keep=ALWAYS_SHOWN
+    )
+    top = t.sort_values("usd_shown", ascending=False).iloc[0]
     add(
         "dim1_dollars_by_institute",
         "dollars",
@@ -1190,21 +1505,24 @@ def build_figures(
             "institute",
             inst,
             f"The largest single block is {top['institute']}'s {_short(top['dim1_family']).lower()} grants: {usd(top['usd'])}",
-            f"Estimated total cost of biomarker-research grants by intended use and institute, {span}, nominal dollars. Darker = more dollars.",
-            value="usd",
+            f"Estimated dollars awarded to biomarker-research grants by intended use and institute, {span}, nominal "
+            f"dollars. Darker = more dollars. Blank = fewer than {MIN_DENOM} graded award-years.",
+            ramp,
+            value="usd_shown",
             cell=(54, 28),
             hover=("Code", "Institute"),
         ),
-        dollar_note + " " + hover,
+        f"{dollar_note} (blank cell), except the “{label(sur_code)}” row, which rests on "
+        f"{sur['award_years_n']} graded award-years in all. {hover}",
     )
 
     # 6. Intended use over time ------------------------------------------------
     def over_time(fid, section, code, codes, what, columns=5, size=(114, 110)):
-        t = by_period(P, code, codes).rename(columns={"period": "period"})
+        t = by_period(PT, code, codes)
         wide = t.pivot(index=code, columns="period", values="share")
-        change = (wide[p1] - wide[p0]).abs().sort_values(ascending=False)
+        change = (wide[p1] - wide[pa]).abs().sort_values(ascending=False)
         c = change.index[0]
-        verb = "rose" if wide.loc[c, p1] > wide.loc[c, p0] else "fell"
+        verb = "rose" if wide.loc[c, p1] > wide.loc[c, pa] else "fell"
         add(
             fid,
             section,
@@ -1213,14 +1531,17 @@ def build_figures(
                 code,
                 codes,
                 periods,
-                f"{_short(c)} {verb} the most: from {pct(wide.loc[c, p0])} of biomarker-research grants in {_years(p0)} "
+                f"{_short(c)} {verb} the most: from {pct(wide.loc[c, pa])} of biomarker-research grants in {_years(pa)} "
                 f"to {pct(wide.loc[c, p1])} in {_years(p1)}",
                 f"Share of biomarker-research grants with each {what}, by {BIN_YEARS}-fiscal-year period, all {k} institutes. "
                 "All panels share the same axes, so heights are comparable.",
+                core_color,
                 columns=columns,
                 size=size,
+                label_from=a,
             ),
-            f"{base_p} Within a period the panels sum to 100%. The first and last periods are labelled. {hover}",
+            f"{unit_t} Weighted shares of the grants graded as biomarker research. Within a period the panels sum to "
+            f"100%. The values of {_years(pa)} and {_years(p1)} are printed. {early} {hover}",
         )
 
     over_time("dim1_over_time", "dim1_time", "dim1_family", f1, "intended use")
@@ -1232,7 +1553,7 @@ def build_figures(
     def matrix(
         fid, section, row, rows, col, cols, title_fn, what, cell, wrap=None, angle=0
     ):
-        t = share_table(P, col, cols, by=row, by_order=rows)
+        t = share_table(P, col, cols, by=row, by_order=rows, keep=ALWAYS_SHOWN)
         add(
             fid,
             section,
@@ -1245,17 +1566,18 @@ def build_figures(
                 title_fn(t),
                 f"Each row is the biomarker-research grants with one {what} and sums to 100%. Darker = larger share. "
                 "The last column gives the number of graded grants in the row.",
+                ramp,
                 col_labels=wrap,
                 row_n=True,
                 cell=cell,
                 hover=("Row", "Column"),
                 col_angle=angle,
             ),
-            f"{base_p} Rows with fewer than {MIN_DENOM} graded grants are not shown as shares. {hover}",
+            f"{base_p} Rows with fewer than {MIN_DENOM} graded grants are not shown as shares.{kept_note(t, row)} {hover}",
         )
 
     def majority(t, row, col, code):
-        ok = t[~t["small"]]
+        ok = t[~t["few"]]
         top = ok.loc[ok.groupby(row)["share"].idxmax()]
         return int((top[col] == code).sum()), top[row].nunique()
 
@@ -1295,6 +1617,7 @@ def build_figures(
             f"{pct(top['share'])} of biomarker-research grants are graded “{label(top['dim3_code']).lower()}” on evidence for "
             f"biomarker validity; {pct(share_of(t, 'dim3_code', 'causal_clinical'))} are graded “causal, clinical”",
             f"Each column is one institute's biomarker-research grants and sums to 100%. Darker = larger share. {base_p}",
+            ramp,
             col_labels=col_short,
             bold_col=POOLED,
             hover=("Code", "Institute"),
@@ -1382,7 +1705,7 @@ def build_figures(
             f"{cats[1]} category are graded as biomarker research",
             f"Shares within each grant category, all {k} institutes, {span}. All four panels share one scale.",
         ),
-        f"Sample-weighted shares. Within a panel each colour sums to 100%. {d3_note} {hover}",
+        f"{unit_g} Weighted shares. Within a panel each colour sums to 100%. {d3_note} {hover}",
     )
 
     # Appendix: the same tables with full codes -------------------------------
@@ -1392,7 +1715,13 @@ def build_figures(
     use_by_institute(
         "appendix_dim2_codes", "appendix", "dim2_primary", d2, "research designs"
     )
-    dollars_pooled("appendix_dim1_code_dollars", "appendix", "dim1_primary", d1)
+    dollars_pooled(
+        "appendix_dim1_code_dollars",
+        "appendix",
+        "dim1_primary",
+        d1,
+        "Estimated dollars by intended use, full rubric codes",
+    )
 
     def t_plain(what):
         return lambda t: f"{what}, full rubric codes"
@@ -1480,7 +1809,7 @@ def chart_html(chart, div_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Unit of analysis (investigation, 2026-12-10; not used by the report yet)
+# Unit of analysis: checks behind the 2026-12-10 investigation
 # ---------------------------------------------------------------------------
 
 
