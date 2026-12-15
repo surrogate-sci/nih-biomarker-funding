@@ -835,7 +835,7 @@ def screening_funnel(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     R, U, pool = tables["records"], tables["grant_periods"], tables["pool"]
     start = int(R["fy"].min())
     periods = [period_label(fy, start) for fy in pool["fy"]]
-    pool_units = (pool["unit_id"].astype(str) + " | " + pd.Series(periods)).nunique()
+    pool_units = len(set(zip(pool["unit_id"].astype(str), periods)))
     C = R[R["counted"]]
     usd_c = C["weight"] * C["dollars"].fillna(0)
     rows = [

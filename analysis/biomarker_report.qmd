@@ -230,6 +230,8 @@ md(
     "outcomes is split equally, so the counts are rounded); the second is the number of pool grant-periods they "
     "stand for (sum of weights); shares are weighted; dollars are estimates (record weight × dollars). The "
     "estimates therefore do not add up exactly to the pool's exact counts. "
+    f"The {_f.n[2]:,} kept grant-periods count a grant-period with both a kept and a screened-out record as a fraction; "
+    f"{N_PAST} grant-periods have at least one kept record, and that is the number the later sections give. "
     f"The screen keeps {br.pct(_y[list(CAT)[0]])} of grant-periods in the {list(CAT)[0]} category and "
     f"{br.pct(_y[list(CAT)[1]])} in the {list(CAT)[1]} category (categories are defined in section 8)."
 )
