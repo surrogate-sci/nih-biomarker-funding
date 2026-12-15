@@ -359,6 +359,13 @@ class TestGradingPairs(unittest.TestCase):
             j["dim2", "difference"], j["dim2", "changed"] - j["dim2", "identical"]
         )
 
+    def test_agreement_intervals_resample_grants(self):
+        # all pairs from one grant: every replicate is that grant, so no spread
+        one = self.pairs[self.pairs.core == "A"]
+        t = br.pair_agreement_table(one, n_boot=50)
+        r = t[(t.dim == "dim1") & (t.kind == "changed")].iloc[0]
+        self.assertEqual((r.jaccard_lo, r.jaccard_hi), (r.jaccard, r.jaccard))
+
     def test_paired_counts_keep_the_direction(self):
         order = ["diagnostic", "monitoring", "not_applicable"]
         t = br.paired_counts(self.pairs, "dim1", True, order).set_index(
