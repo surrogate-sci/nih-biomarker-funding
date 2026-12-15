@@ -177,9 +177,10 @@ class TestSamplingDesign(unittest.TestCase):
 class TestGrantTable(unittest.TestCase):
     def test_accounting(self):
         g = _toy()
-        t = br.accounting_table(g, br.core_units(g, _toy_pool()))
-        # 7 records ... 4 counted, in 3 grants: 2 biomarker research, 1 exit
-        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 2, 0, 1])
+        t = br.accounting_table(g, br.grant_period_rows(g, _toy_pool()))
+        # 7 records ... 4 counted, in 3 grants = 3 grant-periods:
+        # 2 biomarker research, 1 exit
+        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 3, 2, 0, 1])
 
     def test_cost_falls_back_to_sub_project(self):
         g = _toy().set_index("app_id")
@@ -213,40 +214,102 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(br.period_label(2024, 2004), "FY2022-24")
 
 
-class TestCoreProjects(unittest.TestCase):
+class TestGrantPeriods(unittest.TestCase):
     def setUp(self):
-        self.g = br.core_units(_toy(), _toy_pool()).set_index("core")
+        self.g = br.grant_period_rows(_toy(), _toy_pool()).set_index("app_id")
 
-    def test_one_row_per_counted_grant(self):
-        self.assertEqual(sorted(self.g.index), ["A", "E", "c2"])
-        self.assertEqual(self.g.loc["E", "records"], 2)
-
-    def test_grade_comes_from_one_record(self):
-        # E: apps 10 (monitoring) and 11 (diagnostic), same year, both parents
-        # -> lowest record id
-        self.assertEqual(self.g.loc["E", "app_id"], "10")
-        self.assertEqual(self.g.loc["E", "dim1_primary"], "monitoring")
-        self.assertTrue(self.g.loc["E", "differs_dim1"])
-        self.assertFalse(self.g.loc["A", "differs_dim1"])
+    def test_every_counted_record_is_kept_under_its_own_grade(self):
+        self.assertEqual(sorted(self.g.index), ["1", "10", "11", "2"])
+        # E: apps 10 (monitoring) and 11 (diagnostic) in one period: no
+        # record is chosen, each carries half of the grant-period
+        self.assertEqual(self.g.loc["10", "dim1_primary"], "monitoring")
+        self.assertEqual(self.g.loc["11", "dim1_primary"], "diagnostic")
+        self.assertEqual(self.g.loc["10", "unit"], self.g.loc["11", "unit"])
+        self.assertEqual(self.g.loc["10", "frac"], 0.5)
+        self.assertEqual(self.g.loc["1", "frac"], 1.0)
+        self.assertEqual(self.g["unit"].nunique(), 3)
 
     def test_inclusion_probability_uses_all_pool_records(self):
         # A has 2 of CA's 8 pool records, 4 drawn: 1 - C(6,4)/C(8,4)
-        self.assertAlmostEqual(self.g.loc["A", "prob"], 1 - 15 / 70)
-        self.assertAlmostEqual(self.g.loc["c2", "prob"], 0.5)
-        self.assertAlmostEqual(self.g.loc["E", "prob"], 1.0)
+        self.assertAlmostEqual(self.g.loc["1", "prob"], 1 - 15 / 70)
+        self.assertAlmostEqual(self.g.loc["2", "prob"], 0.5)
+        self.assertAlmostEqual(self.g.loc["10", "prob"], 1.0)
 
-    def test_weights_cover_sampled_grants_without_a_counted_record(self):
+    def test_weights_cover_sampled_units_without_a_counted_record(self):
         # CA sampled grants A, c2, c3, B (B has 2 pool records, like A);
         # counted A, c2
         factor = (14 / 11 * 2 + 4) / (14 / 11 + 2)
-        self.assertAlmostEqual(self.g.loc["A", "weight"], 14 / 11 * factor)
-        self.assertAlmostEqual(self.g.loc["c2", "weight"], 2 * factor)
-        self.assertAlmostEqual(self.g.loc["E", "weight"], 2.0)  # E and c12
+        self.assertAlmostEqual(self.g.loc["1", "weight"], 14 / 11 * factor)
+        self.assertAlmostEqual(self.g.loc["2", "weight"], 2 * factor)
+        # EB: sampled E and c12, counted E; E's weight 2 is split in two
+        self.assertAlmostEqual(self.g.loc["10", "weight"], 1.0)
+        self.assertAlmostEqual(self.g.loc["11", "weight"], 1.0)
 
-    def test_by_period_counts_a_grant_once_per_period(self):
-        t = br.core_units(_toy(), _toy_pool(), by_period=True)
-        self.assertEqual(len(t), 3)
-        self.assertEqual(set(t["period"]), {"FY2020-22"})
+    def test_a_grant_counts_in_each_period_it_has_a_record(self):
+        r = _toy()
+        r.loc[r.app_id == "11", ["fy", "period"]] = [2023, "FY2023-25"]
+        pool = _toy_pool()
+        pool.loc[pool.app_id == "11", "fy"] = 2023
+        g = br.grant_period_rows(r, pool).set_index("app_id")
+        self.assertNotEqual(g.loc["10", "unit"], g.loc["11", "unit"])
+        self.assertEqual(g.loc["10", "frac"], 1.0)
+        self.assertEqual(g.loc["11", "frac"], 1.0)
+
+    def test_raw_counts_are_distinct_grant_periods(self):
+        g = self.g.reset_index()
+        t = br.share_table(
+            g[g.past_step0], "dim1_primary", ["diagnostic", "monitoring"]
+        ).set_index("dim1_primary")
+        self.assertEqual(t.loc["diagnostic", "n"], 2)  # A and E
+        self.assertEqual(t.loc["monitoring", "n"], 1)  # E
+        self.assertEqual(t.loc["diagnostic", "n_denom"], 2)  # not 3
+        w = 14 / 11 * 2
+        self.assertAlmostEqual(t.loc["diagnostic", "w"], w + 1)
+        self.assertAlmostEqual(t.loc["monitoring", "w"], 1.0)
+
+
+class TestGradeChange(unittest.TestCase):
+    def setUp(self):
+        self.r = pd.DataFrame(
+            {
+                "core": ["A", "A", "A", "B", "B", "C", "C", "D", "D"],
+                "app_id": list("123456789"),
+                "fy": [2010, 2011, 2012, 2010, 2011, 2010, 2010, 2010, 2011],
+                "counted": True,
+                "is_sub": [False] * 7 + [False, True],
+                "abstract_key": ["x", "x", "y", "p", "p", "q", "q", "s", "s"],
+                "past_step0": [True, True, True, True, False, True, True, True, True],
+                "step0": ["bio"] * 4 + ["exit"] + ["bio"] * 4,
+                "dim1_family": ["d", "m", "d", "d", "", "d", "d", "d", "d"],
+                "dim2_family": ["o"] * 9,
+                "dim3_code": ["c", "c", "w", "c", "", "c", "c", "c", "c"],
+            }
+        )
+        self.pairs = br.grade_change_pairs(self.r)
+
+    def test_pairs_are_cross_year_and_skip_sub_projects(self):
+        # A: 3 pairs; B: 1; C: same year, none; D: one record is a sub-project
+        self.assertEqual(self.pairs["core"].tolist().count("A"), 3)
+        self.assertEqual(sorted(set(self.pairs["core"])), ["A", "B"])
+        same = self.pairs[self.pairs.same_abstract]
+        self.assertEqual(len(same), 2)  # A 2010-2011 and B 2010-2011
+
+    def test_table_splits_identical_and_changed_abstracts(self):
+        t = br.grade_change_table(self.pairs).set_index("measure")
+        s0 = t.loc["Step 0 outcome"]
+        self.assertEqual((s0.pairs_identical, s0.changed_identical), (2, 1))
+        self.assertEqual((s0.pairs_changed, s0.changed_changed), (2, 0))
+        d1 = t.loc["Dimension 1 family"]  # only pairs with both biomarker: A's
+        self.assertEqual((d1.pairs_identical, d1.changed_identical), (1, 1))
+        self.assertEqual((d1.pairs_changed, d1.changed_changed), (2, 1))
+        self.assertEqual(d1.grants_changed, 1)
+        self.assertAlmostEqual(t.loc["Dimension 3 code", "share_changed"], 1.0)
+
+    def test_abstract_key_ignores_whitespace_only(self):
+        k = br.abstract_key(pd.Series(["a  b\n c", "a b c", "a b d", None]))
+        self.assertEqual(k[0], k[1])
+        self.assertNotEqual(k[0], k[2])
+        self.assertEqual(k[3], "")
 
 
 CATS = {"Clinical": "#D55E00", "Research": "#0072B2"}
@@ -343,6 +406,7 @@ class TestShares(_SmallDenominators):
         s = br.surrogate_summary(self.tables)
         self.assertEqual(s["grants_n"], 0)
         self.assertEqual(s["grants_of"], 2)
+        self.assertEqual(s["units_of"], 2)
         self.assertEqual(s["usd"], 0.0)
         self.assertEqual(s["usd_of"], 4.0 * 100 + 1.5 * 50 + 1.5 * 50)
 
@@ -421,6 +485,7 @@ class TestFigures(_SmallDenominators):
 
     def test_every_figure_states_its_unit(self):
         units = {"dim1_dollars": "award-year", "step0_over_time": "each period"}
+        self.assertNotIn("grade of one", " ".join(f["notes"] for f in self.figs))
         for f in self.figs:
             text = " ".join(self.specs[f["id"]]["title"]["subtitle"]) + f["notes"]
             self.assertIn("Unit: the", text, f["id"])
@@ -542,6 +607,37 @@ class TestUnitOfAnalysis(unittest.TestCase):
         self.assertTrue(t.loc["P01A", "match"])
         self.assertAlmostEqual(t.loc["P01B", "ratio"], 0.3)
         self.assertFalse(t.loc["P01B", "match"])
+
+    def test_subproject_independence(self):
+        subs = pd.DataFrame(
+            {
+                "app_id": ["1", "2", "3"],
+                "core": ["P", "P", "Q"],
+                "fy": 2020,
+                "activity": "P01",
+                "abstract_key": ["a", "b", ""],
+                "pi": ["DOE, JANE", "Roe, Rick (contact); Poe, Al", "X, Y"],
+                "org": ["Univ A", "UNIV  B", "Univ C"],
+            }
+        )
+        parents = pd.DataFrame(
+            {
+                "core": ["P", "P"],
+                "fy": 2020,
+                "abstract_key": ["a", ""],
+                "pi": ["Doe, Jane (contact)", "Doe, Jane"],
+                "org": ["UNIV A", "Univ A"],
+            }
+        )
+        t = br.subproject_independence(subs, parents).set_index("app_id")
+        self.assertEqual(t.loc["1", "diff_abstract"], False)
+        self.assertEqual(t.loc["1", "diff_pi"], False)
+        self.assertEqual(t.loc["1", "diff_org"], False)
+        self.assertTrue(t.loc["2", "diff_abstract"] and t.loc["2", "diff_pi"])
+        self.assertEqual(t.loc["2", "diff_org"], True)
+        self.assertFalse(t.loc["3", "parent_found"])
+        self.assertIsNone(t.loc["3", "diff_pi"])
+        self.assertEqual(br.pi_names("Roe, R (contact); Poe, A"), {"ROE, R", "POE, A"})
 
     def test_core_project_consistency(self):
         c = pd.DataFrame(

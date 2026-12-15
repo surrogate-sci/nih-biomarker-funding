@@ -17,7 +17,7 @@ Report logic lives in tested functions in `scripts/` (`biomarker_report.py`, `gr
 One report per grading run, self-contained: it names no other run, model or report. The run is the parameter `run`, a key of `RUNS` in `scripts/grading_report.py` (default `astra_pilot`). Plan: `docs/plans/2026-12-10-nih-biomarker-report.md`.
 
 - Codes are primary codes, in `data/RUBRIC.md` order, never merged.
-- Counts and shares count each grant (core project) once, weighted by its inclusion probability (`biomarker_report.core_units`); dollars are per award-year, weighted by institute-year record weights (`biomarker_report.add_weights`), with sub-project cost left out where the parent award-year is in the pool. `tests/test_biomarker_report.py` checks that the sampler's rule reproduces the sample's cell sizes.
+- Counts and shares count each grant (core project) once in every 3-year period in which it has a graded record, weighted by its inclusion probability; no record is chosen to stand for a grant (`biomarker_report.grant_period_rows`); dollars are per award-year, weighted by institute-year record weights (`biomarker_report.add_weights`), with sub-project cost left out where the parent award-year is in the pool. `tests/test_biomarker_report.py` checks that the sampler's rule reproduces the sample's cell sizes.
 - Figures are interactive Altair charts drawn from pre-aggregated cells. Vega is inlined through `vl-convert-python`, so the HTML works without a network connection.
 - Colours come from `analysis/biomarker-screening/charts.py`, including its sequential blue ramp (`SEQUENTIAL_BLUE`) for shaded tables. `scripts/biomarker_report.py` defines only neutral inks for text, grid and the reference line.
 

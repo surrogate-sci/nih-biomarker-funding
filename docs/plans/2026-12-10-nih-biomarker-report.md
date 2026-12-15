@@ -19,11 +19,12 @@ Three reports, never mixed. This plan covers report 2.
 
 The sample drew records. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year. The 20,644 sampled records belong to 16,295 core projects (`CORE_PROJECT_NUM`): 3,798 extra records are the same grant in another fiscal year, and 551 are sub-projects in the same year (mostly P50, P01, U54, U19, P30, P20, P41).
 
-- **Counts and shares: the grant (core project), counted once.** 16,164 core projects have at least one counted record.
-- **Grade of a grant with several counted records** (2,807 grants): the grade of one record, chosen as parent record before sub-project record, then most recent fiscal year, then lowest record id. The records disagree on Step 0 in 539 of these grants and on the Dimension 1 code in 764. This rule is the builder's choice and awaits Manjari's confirmation.
-- **Institute and Clinical/Research category** of a grant: those of the same record.
-- **Change over time: the grant within a 3-year period.** A grant is counted once in each period in which it has a counted record, with the grade of one record of that period (same rule). Also the builder's choice.
-- **Dollars: the award-year.** Annual dollars are added over fiscal years, and each award-year's dollars follow the grade of its own record.
+- **No record is chosen to stand for a grant** (Manjari, relayed 2026-12-15). The earlier rule (parent record, then latest fiscal year, then lowest id) is withdrawn: there is no basis for privileging one grading.
+- **Counts and shares: the grant in a 3-year period.** The periods are those of the trend figures. A grant is counted in each period in which it was active, meaning it has a counted sampled record in that period, under the grade its records carry in that period. A grant graded differently in two periods is counted under each grade, once per period. 16,164 grants give 18,359 grant-periods.
+- **Several records in one period** (1,693 of the 18,359 grant-periods; Step 0 differs in 348, the Dimension 1 code in 475): every counted record carries an equal share of the grant-period's weight, under its own grade, institute and Clinical/Research category. This is the builder's reading of "privilege no grading" and awaits confirmation. Raw n and the 30-grant threshold count distinct grant-periods.
+- **All-years tables and figures** are built from the same grant-period rows, so a grant active in three periods counts three times.
+- **Dollars: the award-year** (unchanged). Annual dollars are added over fiscal years, and each award-year's dollars follow the grade of its own record.
+- **Sub-projects**: not yet treated separately. Manjari wants independent sub-projects (own aims, or another institution in a multi-site grant) kept as units and only non-independent pieces rolled up; the rule is not agreed. Measured first (abstract, PI and organisation against the parent), outside the report.
 - **Megagrants**: no separate treatment; a P01 or U54 is one core project like any other.
 
 ## Who is counted
@@ -32,7 +33,7 @@ The report opens with its only table: sampled → has abstract (217 do not) → 
 
 - **Step 0**: RUBRIC.md's three outcomes (biomarker research, `disease_non_biomarker`, `not_applicable`) are reported first, over all usable valid grants. Dim2 and Dim3 are null for the two exit codes, so every later figure counts only grants past Step 0 and says so in its caption.
 - **Sampling design**: records were drawn by institute × fiscal year at 5% (CA), 7% (large) or 10% (small), with a floor of 50 per cell that binds in 86 of 252 cells. N_h is the cell's pool in the unified CSV under the sampler's P30 rule; a test checks that the sampler's rule applied to N_h reproduces the sample's cell sizes.
-- **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted grants also stand for the 131 sampled grants without a counted record. Check: the weights sum to 74,559 against 74,540 core projects in the pool. For the time figures the same calculation uses the period's records only. All shares are weighted; pooled values describe these 12 institutes only.
+- **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted units also stand for the sampled ones without a counted record. The calculation is done per grant-period, from the period's records only; within a period the weights sum to about the number of core projects with a pool record in that period. All shares are weighted; pooled values describe these 12 institutes only.
 - **Dollars**: record weight (N_h ÷ counted records in the cell) × cost, in their own figures (4-5). Cost is `TOTAL_COST`. 2,758 sampled records are sub-projects and carry `TOTAL_COST_SUB_PROJECT` instead. For 1,776 of them the parent award-year is in the pool and its `TOTAL_COST` already holds the sub-project, so their dollars are set to zero; the other 982 keep theirs. This lowers the estimate for biomarker-research grants from $84.1B to $79.7B.
 - **Surrogate endpoints**: the report states prominently how small this category is (share of grants, grant count, dollars), and its row is always shown with its n, also where the small-n rule would hide it.
 - **Codes**: primary codes only [D9], shown in full, in RUBRIC.md order, under the rubric's names. No roll-ups unless Manjari defines them [D2–D4].
@@ -48,7 +49,7 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 - **Fixed orders.** Institutes in `charts.py` `PILOT_ICS` order, with "All 12 institutes" first. Codes in RUBRIC.md order; Dimension 3 weak to strong.
 - **Plain-English labels** from one map (`LABELS` in `scripts/biomarker_report.py`), kept close to the rubric's names; raw codes stay in hover.
 - **Anatomy.** A headline that states what the figure shows (computed at render), a subtitle with measure and denominator, a notes line, percent with no decimals, dollars in $M/$B.
-- **Unit stated.** Every figure says in its subtitle or notes whether it counts grants, grants within a period, or award-years.
+- **Unit stated.** Every figure says in its subtitle or notes whether it counts grant-periods or award-years.
 - **Colour.** `charts.py` only. `SEQUENTIAL_BLUE` is a six-step light-to-dark ramp built from `CORE_COLOR` (#0072B2 is its fourth step); it passes the dataviz skill's `validate_palette.js --ordinal`. Shaded tables use the ramp from white; single-series bars and lines use `CORE_COLOR`; the three Step 0 segments use three ramp steps (builder's choice, to be confirmed); Clinical/Research keep their colours (figure 13). Institutes are told apart by position and label, not colour: the 12 institute colours fail the palette check as one categorical set. No placeholder grey remains.
 - **Trend headlines** compare FY2007–09 with FY2022–24. FY2004–06 is drawn (dashed, hollow points) but not used, because of the keyword-field gaps in FY2005 and FY2006.
 - **Main text shows code families; an appendix shows the same tables with full codes.**
@@ -71,9 +72,45 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 
 There is no grants/dollars toggle and no fiscal-year filter: dollars have figures 4-5 and time has figures 2, 6 and 10. Rows with fewer than 30 graded grants are shown as "too few grants", except the surrogate-endpoint row, which is shown and marked "few grants". The appendix repeats figures 3, 4, 7, 8 and 11 with full codes, and figure 12 with design families.
 
-## For the later LLM-evaluation report: a test–retest opportunity
+## How often a grant's grade changes between fiscal years
 
-Not part of this report. The same grant was often sampled in more than one fiscal year, and NIH abstracts often do not change between years, so the grader graded the same text more than once, independently. Among counted records that are not sub-projects there are 3,138 cross-year pairs from the same core project; 1,358 have byte-identical abstracts (1,576 after collapsing whitespace). These pairs measure the grader's test–retest agreement on real abstracts at no extra cost. The count depends on how "identical" is defined and should be recomputed by a repo function when report 3 is planned.
+A short table in the report's notes, from a tested function (`grade_change_pairs`, `grade_change_table`). Pairs are two counted records of the same core project in different fiscal years; sub-project records are excluded. Each pair is one of:
+
+- **(a) identical abstract** (after collapsing whitespace): the grader graded the same text twice, so a different grade is grader test–retest inconsistency;
+- **(b) changed abstract**: a different grade is grader inconsistency plus any real change.
+
+Shown side by side with n pairs and n grants: % of pairs with a different Step 0 outcome (all pairs), and a different Dimension 1 family, Dimension 2 family and Dimension 3 code (pairs where both records are biomarker research). The report says only that it is unknown whether the changes in (b) exceed the test–retest noise in (a).
+
+Measured on the Dec 4 run: 3,138 pairs, 1,576 with identical abstracts (from 1,295 grants) and 1,562 with changed abstracts (from 945 grants). A grant with three records makes three pairs, so pairs are not independent.
+
+| Grade compared | Identical abstract: pairs | different grade | Changed abstract: pairs | different grade |
+|---|---|---|---|---|
+| Step 0 outcome | 1,576 | 29 (1.8%) | 1,562 | 141 (9.0%) |
+| Dimension 1 family | 852 | 37 (4.3%) | 758 | 202 (26.6%) |
+| Dimension 2 family | 852 | 34 (4.0%) | 758 | 78 (10.3%) |
+| Dimension 3 code | 852 | 41 (4.8%) | 758 | 105 (13.9%) |
+
+The same pairs serve the later LLM-evaluation report as a test–retest measure at no extra grading cost.
+
+## Next: calibration candidates
+
+The pairs with different grades are test cases for a future calibration or scientist-judged run. Two types:
+
+- identical-abstract pairs with different grades (grader inconsistency);
+- changed-abstract pairs with different grades (possible real change).
+
+Pairs with a different grade, by type and dimension (a pair can appear in more than one row):
+
+| Grade that differs | Identical abstract | Changed abstract |
+|---|---|---|
+| Step 0 outcome | 29 | 141 |
+| Dimension 1 family | 37 | 202 |
+| Dimension 2 family | 34 | 78 |
+| Dimension 3 code | 41 | 105 |
+
+Sub-project records and same-year records are not in these counts.
+
+No sample is built or exported. Size, stratification and who judges are Manjari's call.
 
 ## Library
 
@@ -93,7 +130,7 @@ Altair (Vega-Lite), with Vega inlined through `vl-convert-python` so the HTML wo
 3. **Families**: collapse Dim1 by prefix (prognostic_, predictive_, stratification_, methods_) or Dim2 by prefix (observational, experimental, methods)?
 4. **Dim3**: ordered, or five unordered codes (plan: rubric order, no ordinal claim)?
 5. **Colours**: decided, relayed 2026-12-14 (one blue ramp from #0072B2). Still to confirm: ramp steps for the three Step 0 segments.
-6. **Weights**: decided, relayed 2026-12-14 (grant-level, option A). Still to confirm: the rule that picks one record's grade for a grant with several records, and the per-period unit in the time figures.
+6. **Weights**: decided, relayed 2026-12-14 (grant-level, option A). The record-selection rule is withdrawn (2026-12-15); the unit is the grant-period. Still to confirm: the equal split among several records of one grant in one period.
 7. **Dollars**: decided, relayed 2026-12-14 (annual award-year dollars, sub-project cost dropped where the parent award-year is in the pool, nominal).
 8. **Small cells**: minimum denominator for showing a point; 3-year periods in the time figures; intervals wanted?
 9. **Secondary codes**: ignore (plan) or show?

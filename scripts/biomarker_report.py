@@ -9,11 +9,11 @@ Plan: ``docs/plans/2026-12-10-nih-biomarker-report.md``.
 Pipeline:
 
 - ``build_tables``: ``records`` (one row per sampled record: metadata,
-  abstract usability, grade, record weight, dollars), ``grants`` (one row
-  per core project, weighted by its inclusion probability) and
-  ``grant_periods`` (one row per core project and period).
-- Units: counts and shares count each grant (core project) once; change
-  over time counts it once per period; dollars are per award-year.
+  abstract usability, grade, record weight, dollars) and ``grant_periods``
+  (counted records weighted so that each grant counts once per fiscal-year
+  period; no record is chosen to stand for a grant).
+- Units: counts and shares count each grant (core project) once in every
+  period in which it has a counted record; dollars are per award-year.
 - ``share_table`` / ``dollar_table``: weighted shares and estimated dollars
   (with raw n) of codes within groups, computed in pandas. Charts only draw
   these numbers.
@@ -30,6 +30,7 @@ groups, orders or scores codes beyond the Step 0 split RUBRIC.md defines.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -267,6 +268,11 @@ def assemble_grants(
         }
     )
     g["institute"] = g["ic"].map(ic_names).fillna(g["ic"])
+    g["abstract_key"] = (
+        abstract_key(sample["ABSTRACT_TEXT"]).to_numpy()
+        if "ABSTRACT_TEXT" in sample
+        else ""
+    )
 
     u = unified.assign(app_id=unified["APPLICATION_ID"].astype(str))
     u = u.drop_duplicates("app_id")[
@@ -312,9 +318,6 @@ def assemble_grants(
     return add_weights(g, pools)
 
 
-GRADE_COLUMNS = ["step0", "past_step0", "dim1_primary", "dim2_primary", "dim3_code"]
-
-
 def _log_none_sampled(pool: pd.Series, n: pd.Series, k: pd.Series) -> pd.Series:
     """log P(none of k given records is among n drawn from pool, no replacement)."""
     lg = np.vectorize(math.lgamma)
@@ -325,31 +328,37 @@ def _log_none_sampled(pool: pd.Series, n: pd.Series, k: pd.Series) -> pd.Series:
     return pd.Series(np.where(ok, out, -np.inf), index=pool.index)
 
 
-def core_units(
-    records: pd.DataFrame, pool: pd.DataFrame, by_period: bool = False
-) -> pd.DataFrame:
-    """One row per core project (or per core project and period), weighted.
+def abstract_key(text: pd.Series) -> pd.Series:
+    """A key that is equal for abstracts equal after collapsing whitespace."""
+    norm = text.fillna("").astype(str).str.split().str.join(" ")
+    return norm.map(lambda x: hashlib.md5(x.encode()).hexdigest() if x else "")
+
+
+def grant_period_rows(records: pd.DataFrame, pool: pd.DataFrame) -> pd.DataFrame:
+    """Counted records, weighted so that each grant counts once per period.
 
     records: ``assemble_grants`` output. pool: ``pool_records``.
 
-    The sample drew records, so a core project with several records in the
-    pool had several chances to be drawn. Its inclusion probability is
-    1 - P(none of its pool records was drawn), from each institute-year's
-    pool size and sample size; draws in different institute-years are
-    independent. The weight is 1 / that probability, times an institute
-    factor that makes the counted core projects also stand for the sampled
-    ones without a counted record.
+    The unit is the grant (core project) in a fiscal-year period
+    (``unit``): a grant is counted in every period in which it has a counted
+    record. No record is chosen to stand for the grant. When a grant has
+    several counted records in a period, each carries an equal share
+    (``frac`` = 1 / their number) of the unit's weight, under its own
+    grade, institute and category.
 
-    The core project takes the grade, institute and category of ONE of its
-    counted records: a parent record before a sub-project record, then the
-    most recent fiscal year, then the lowest record id. With ``by_period``
-    the unit is the core project within a period: it is counted once in each
-    period where it has a counted record, with that period's records only.
+    The sample drew records, so a grant with several records in the pool
+    had several chances to be drawn. The unit's inclusion probability is
+    1 - P(none of its pool records of that period was drawn), from each
+    institute-year's pool size and sample size; draws in different
+    institute-years are independent. The unit's weight is 1 / that
+    probability, times an institute factor that makes the counted units
+    also stand for the sampled ones without a counted record.
 
-    Adds ``records`` (counted records of the unit) and ``differs_step0`` /
-    ``differs_dim1`` (its counted records do not all carry the same code).
+    Returns one row per counted record with ``unit``, ``frac``, ``prob``
+    and ``weight`` (unit weight x frac); ``cost`` is missing (dollars are
+    computed from the record table).
     """
-    keys = ["core", "period"] if by_period else ["core"]
+    keys = ["core", "period"]
     start = int(records["fy"].min())
     n_h = records.groupby(["ic", "fy"]).size().rename("n_h").reset_index()
     cells = pool.groupby(["ic", "fy"]).size().rename("pool").reset_index()
@@ -361,30 +370,78 @@ def core_units(
     k["log_none"] = _log_none_sampled(k["pool"], k["n_h"], k["k"])
     prob = (1 - np.exp(k.groupby(keys)["log_none"].sum())).rename("prob")
 
-    first = ["is_sub", "fy", "app_id_num"]
-    r = records.assign(app_id_num=pd.to_numeric(records["app_id"], errors="coerce"))
-    r = r.sort_values(first, ascending=[True, False, True])
-    sampled = r.drop_duplicates(keys)[[*keys, "ic"]].merge(
+    drop = ["weight", "pool", "n_h", "cost", "dollars"]
+    r = records.drop(columns=drop, errors="ignore").merge(
         prob.reset_index(), on=keys, how="left"
     )
-    c = r[r["counted"]]
-    units = c.drop_duplicates(keys).drop(
-        columns=["weight", "pool", "n_h", "cost", "dollars", "app_id_num"],
-        errors="ignore",
+
+    def spread(x):
+        """Each record's equal share of its unit's 1 / prob."""
+        frac = 1 / x.groupby(keys)["app_id"].transform("size")
+        return x.assign(frac=frac, base=frac / x["prob"])
+
+    sampled, c = spread(r), spread(r[r["counted"]])
+    factor = sampled.groupby("ic")["base"].sum() / c.groupby("ic")["base"].sum()
+    c["weight"] = c["base"] * c["ic"].map(factor)
+    c["unit"] = c["core"].astype(str) + " | " + c["period"]
+    c["cost"] = np.nan
+    return c.drop(columns="base").reset_index(drop=True)
+
+
+def grade_change_pairs(records: pd.DataFrame) -> pd.DataFrame:
+    """Pairs of counted records of one grant in two different fiscal years.
+
+    records: the record table with code families and ``abstract_key``.
+    Sub-project records are excluded. One row per pair: core, the two
+    fiscal years, ``same_abstract`` (equal after collapsing whitespace),
+    ``both_biomarker`` (both records are biomarker research, so both carry
+    Dimension 1-3 codes) and, for step0, dim1_family, dim2_family and
+    dim3_code, ``changed_<column>`` (the two records carry different values).
+    """
+    cols = ["step0", "dim1_family", "dim2_family", "dim3_code"]
+    r = records[records["counted"] & ~records["is_sub"]]
+    r = r[["core", "app_id", "fy", "abstract_key", "past_step0", *cols]]
+    m = r.merge(r, on="core", suffixes=("_a", "_b"))
+    m = m[m["fy_a"] < m["fy_b"]]
+    out = m[["core", "app_id_a", "app_id_b", "fy_a", "fy_b"]].copy()
+    out["same_abstract"] = (m["abstract_key_a"] == m["abstract_key_b"]) & (
+        m["abstract_key_a"] != ""
     )
-    extra = c.groupby(keys).agg(
-        records=("app_id", "size"),
-        differs_step0=("step0", lambda x: x.nunique() > 1),
-        differs_dim1=("dim1_primary", lambda x: x.nunique() > 1),
-    )
-    units = units.merge(extra.reset_index(), on=keys).merge(
-        prob.reset_index(), on=keys, how="left"
-    )
-    base = (1 / sampled.set_index("ic")["prob"]).groupby(level=0).sum()
-    got = (1 / units.set_index("ic")["prob"]).groupby(level=0).sum()
-    units["weight"] = (1 / units["prob"]) * units["ic"].map(base / got)
-    units["cost"] = np.nan
-    return units.reset_index(drop=True)
+    out["both_biomarker"] = m["past_step0_a"] & m["past_step0_b"]
+    for c in cols:
+        out[f"changed_{c}"] = m[f"{c}_a"] != m[f"{c}_b"]
+    return out.reset_index(drop=True)
+
+
+GRADE_CHANGE_ROWS = {
+    "step0": "Step 0 outcome",
+    "dim1_family": "Dimension 1 family",
+    "dim2_family": "Dimension 2 family",
+    "dim3_code": "Dimension 3 code",
+}
+
+
+def grade_change_table(pairs: pd.DataFrame) -> pd.DataFrame:
+    """Share of pairs with a different grade: identical vs changed abstract.
+
+    Step 0 is compared over all pairs; the other three over pairs where
+    both records are biomarker research. Per measure and abstract status:
+    pairs, grants (core projects the pairs come from), changed (pairs with a
+    different grade) and share (changed / pairs).
+    """
+    rows = []
+    for col, name in GRADE_CHANGE_ROWS.items():
+        base = pairs if col == "step0" else pairs[pairs["both_biomarker"]]
+        row = {"measure": name}
+        for same, tag in ((True, "identical"), (False, "changed")):
+            d = base[base["same_abstract"] == same]
+            n, ch = len(d), int(d[f"changed_{col}"].sum())
+            row[f"pairs_{tag}"] = n
+            row[f"grants_{tag}"] = int(d["core"].nunique())
+            row[f"changed_{tag}"] = ch
+            row[f"share_{tag}"] = ch / n if n else float("nan")
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFrame:
@@ -400,7 +457,7 @@ def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFr
 def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     """The report's three tables for one run in ``grading_report.RUNS``.
 
-    ``unit_tables`` (records, grants, grant_periods) plus ``pool``
+    ``unit_tables`` (records, grant_periods) plus ``pool``
     (``pool_records``).
     """
     root = Path(root)
@@ -408,7 +465,7 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     sample_path = root / gr.SAMPLES[spec["sample"]]["path"]
     records = gr.read_sample(sample_path)
     status = gr.abstract_status(records)
-    sample = pd.DataFrame(records).drop(columns=["ABSTRACT_TEXT"], errors="ignore")
+    sample = pd.DataFrame(records)
     grades = gr.load_runs(root, {run: spec})
     unified = pd.read_csv(
         root / "data/nih_biomarker_unified_2004-2024.csv",
@@ -441,11 +498,12 @@ def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
     return build_tables(root, run, screening)["records"]
 
 
-def accounting_table(records: pd.DataFrame, grants: pd.DataFrame) -> pd.DataFrame:
-    """Records sampled -> graded -> counted, then the grants they belong to.
+def accounting_table(records: pd.DataFrame, units: pd.DataFrame) -> pd.DataFrame:
+    """Records sampled -> graded -> counted, then grants and grant-periods.
 
-    records: ``assemble_grants``. grants: ``core_units`` (one row per core
-    project with a counted record).
+    records: ``assemble_grants``. units: ``grant_period_rows``. The Step 0
+    rows count grant-periods; one whose records carry different outcomes is
+    split equally among them, so the counts are rounded.
     """
     has = records["has_abstract"]
     valid = has & (records["status"] == "valid")
@@ -455,10 +513,12 @@ def accounting_table(records: pd.DataFrame, grants: pd.DataFrame) -> pd.DataFram
         ("with an abstract (sent to the grader)", int(has.sum())),
         ("with a valid grade", int(valid.sum())),
         ("with a usable abstract (counted records)", int(counted.sum())),
-        ("Grants (core projects) these records belong to", len(grants)),
+        ("Grants (core projects) these records belong to", units["core"].nunique()),
+        ("Grant-periods (the unit of counts and shares)", units["unit"].nunique()),
     ]
     for s in STEP0_ORDER:
-        rows.append((f"Step 0: {LABELS[s]}", int((grants["step0"] == s).sum())))
+        n = units.loc[units["step0"] == s, "frac"].sum()
+        rows.append((f"Step 0: {LABELS[s]}", int(round(n))))
     return pd.DataFrame(rows, columns=["", "count"])
 
 
@@ -592,8 +652,9 @@ def share_table(
     fewer than MIN_DENOM rows) and ``small`` (few, and the group is not in
     ``keep``: its shares are set to missing). Without ``by`` there is one
     group, POOLED. With ``pooled`` a POOLED group (all groups together) is
-    added first. The rows of ``grants`` are the unit: core projects for
-    ``core_units`` tables, records for the record table.
+    added first. Raw counts are distinct ``unit`` values where the frame
+    has that column (``grant_period_rows``: a grant-period split over
+    several records counts once per cell and once per group), else rows.
     """
     g = grants[(grants["weight"] > 0) & grants[code].isin(order)]
     if by is None:
@@ -604,15 +665,18 @@ def share_table(
         if pooled:
             g = pd.concat([g.assign(**{by: POOLED}), g])
             by_order = [POOLED, *by_order]
-    g = g.assign(usd=g["weight"] * g["cost"].fillna(0.0), n=1)
+    if "unit" not in g:
+        g = g.assign(unit=np.arange(len(g)))
+    g = g.assign(usd=g["weight"] * g["cost"].fillna(0.0))
     agg = g.groupby([by, code]).agg(
-        w=("weight", "sum"), usd=("usd", "sum"), n=("n", "sum")
+        w=("weight", "sum"), usd=("usd", "sum"), n=("unit", "nunique")
     )
     full = pd.MultiIndex.from_product([by_order, order], names=[by, code])
     t = agg.reindex(full, fill_value=0).reset_index()
-    tot = t.groupby(by)[["w", "n"]].transform("sum")
+    tot = t.groupby(by)[["w"]].transform("sum")
     t["n"] = t["n"].astype(int)
-    t["n_denom"] = tot["n"].astype(int)
+    denom = g.groupby(by)["unit"].nunique()
+    t["n_denom"] = t[by].map(denom).fillna(0).astype(int)
     t["few"] = t["n_denom"] < MIN_DENOM
     t["small"] = t["few"] & ~t[by].isin(keep)
     t["share"] = (t["w"] / tot["w"]).where(~t["small"] & (tot["w"] > 0))
@@ -671,7 +735,7 @@ ALWAYS_SHOWN = ("surrogate_endpoint",)
 FONT = "Helvetica Neue, Helvetica, Arial, sans-serif"
 TOO_FEW = "too few grants"
 FEW = "few grants"
-N_COLUMN = "Grants (n)"
+N_COLUMN = "Grant-periods (n)"
 
 
 def _alt():
@@ -801,9 +865,11 @@ def stacked_bars(
             alt.Tooltip("seg:N", title="Step 0 outcome"),
             alt.Tooltip(f"{code}:N", title="Rubric code"),
             alt.Tooltip("share_text:N", title="Weighted share"),
-            alt.Tooltip("n:Q", title="Graded grants (raw n)", format=","),
+            alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
             alt.Tooltip(
-                "n_denom:Q", title="Graded grants in this bar (raw n)", format=","
+                "n_denom:Q",
+                title="Graded grant-periods in this bar (raw n)",
+                format=",",
             ),
         ],
     )
@@ -845,7 +911,7 @@ def heat_table(
     alt = _alt()
     money = value != "share"
     fmt = usd if money else pct
-    unit = "award-years" if money else "grants"
+    unit = "award-years" if money else "grant-periods"
     row_labels = {**LABELS, **(row_labels or {})}
     col_labels = {**LABELS, **(col_labels or {})}
     t = table.copy()
@@ -919,7 +985,7 @@ def heat_table(
                 else [
                     alt.Tooltip(
                         "n_denom:Q",
-                        title="Graded grants in the group (raw n)",
+                        title="Graded grant-periods in the group (raw n)",
                         format=",",
                     )
                 ]
@@ -1041,10 +1107,12 @@ def line_multiples(
                     alt.Tooltip(f"{panel}:N", title="Rubric code / institute"),
                     alt.Tooltip("years:N", title="Fiscal years"),
                     alt.Tooltip("text:N", title="Weighted share"),
-                    alt.Tooltip("n:Q", title="Graded grants (raw n)", format=","),
+                    alt.Tooltip(
+                        "n:Q", title="Graded grant-periods (raw n)", format=","
+                    ),
                     alt.Tooltip(
                         "n_denom:Q",
-                        title="Graded grants in the period (raw n)",
+                        title="Graded grant-periods in the period (raw n)",
                         format=",",
                     ),
                 ],
@@ -1224,10 +1292,10 @@ def grouped_bars(
                 alt.Tooltip("r:N", title=name),
                 alt.Tooltip(f"{code}:N", title="Rubric code"),
                 alt.Tooltip("text:N", title="Weighted share"),
-                alt.Tooltip("n:Q", title="Graded grants (raw n)", format=","),
+                alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
                 alt.Tooltip(
                     "n_denom:Q",
-                    title="Graded grants in the category (raw n)",
+                    title="Graded grant-periods in the category (raw n)",
                     format=",",
                 ),
             ],
@@ -1265,34 +1333,35 @@ def _years(period: str) -> str:
 def unit_tables(
     records: pd.DataFrame, pool: pd.DataFrame, order: dict[int, list[str]]
 ) -> dict[str, pd.DataFrame]:
-    """The three tables the figures read, with code families added.
+    """The two tables the figures read, with code families added.
 
     records: one row per sampled record (dollar figures; unit award-year).
-    grants: one row per core project (counts and shares).
-    grant_periods: one row per core project and period (change over time).
+    grant_periods: ``grant_period_rows`` (counts and shares; unit the grant
+    in a fiscal-year period).
     """
     return {
         "records": add_families(records, order),
-        "grants": add_families(core_units(records, pool), order),
-        "grant_periods": add_families(core_units(records, pool, by_period=True), order),
+        "grant_periods": add_families(grant_period_rows(records, pool), order),
     }
 
 
 def surrogate_summary(tables: dict[str, pd.DataFrame]) -> dict:
     """The numbers behind the surrogate-endpoint callout (primary codes only)."""
     code = ALWAYS_SHOWN[0]
-    P = tables["grants"][tables["grants"]["past_step0"]]
-    hit = P["dim1_primary"] == code
+    U = tables["grant_periods"]
+    P = U[U["past_step0"]]
+    hit = P[P["dim1_primary"] == code]
     d = dollar_table(
         tables["records"][tables["records"]["past_step0"]], "dim1_primary", [code]
     )
     R = tables["records"]
     all_usd = float((R["weight"] * R["dollars"].fillna(0))[R["past_step0"]].sum())
     return {
-        "grants_n": int(hit.sum()),
-        "grants_of": int(len(P)),
-        "grants_share": float(P.loc[hit, "weight"].sum() / P["weight"].sum()),
-        "grants_estimated": float(P.loc[hit, "weight"].sum()),
+        "grants_n": int(hit["core"].nunique()),
+        "grants_of": int(P["core"].nunique()),
+        "units_n": int(hit["unit"].nunique()),
+        "units_of": int(P["unit"].nunique()),
+        "share": float(hit["weight"].sum() / P["weight"].sum()),
         "award_years_n": int(d["n"].iloc[0]),
         "usd": float(d["usd"].iloc[0]),
         "usd_of": all_usd,
@@ -1322,13 +1391,13 @@ def build_figures(
     section, chart and notes (unit, denominator and reading notes shown
     under the figure). Headlines are computed from the numbers drawn.
 
-    Units: shares count each grant (core project) once; change over time
-    counts it once per period; dollars are per award-year.
+    Units: shares count each grant (core project) once in every
+    fiscal-year period in which it has a counted record; dollars are per
+    award-year.
     """
-    C = tables["grants"]
+    C = tables["grant_periods"]
     P = C[C["past_step0"]]
-    CT = tables["grant_periods"]
-    PT = CT[CT["past_step0"]]
+    CT, PT = C, P
     R = tables["records"]
     RP = R[R["past_step0"]]
     inst = [i for i in institutes if i in set(C["institute"])]
@@ -1345,15 +1414,15 @@ def build_figures(
     col_short = {POOLED: f"All {k}"}
     row_full = {**institute_labels, POOLED: POOLED}
     span = f"FY{int(R['fy'].min())}–{int(R['fy'].max())}"
-    n_c, n_p = f"{len(C):,}", f"{len(P):,}"
-    unit_g = "Unit: the grant (core project), counted once."
-    unit_t = (
-        "Unit: the grant (core project), counted once in each period in which it has a graded award; "
-        "within the period it takes the grade of one award."
+    n_c, n_p = f"{C['unit'].nunique():,}", f"{P['unit'].nunique():,}"
+    unit_g = (
+        f"Unit: the grant in a {BIN_YEARS}-fiscal-year period. A grant is counted in each period in which it has a "
+        "graded record, under the grade it has in that period."
     )
+    unit_t = unit_g
     unit_d = "Unit: the award-year (one fiscal year of a grant); dollars are annual awards, added up over fiscal years."
-    base_c = f"Weighted share of the {n_c} graded grants (keyword-matched, {k} NIH institutes, {span}). {unit_g}"
-    base_p = f"Weighted share of the {n_p} grants graded as biomarker research ({k} NIH institutes, {span}). {unit_g}"
+    base_c = f"Weighted share of the {n_c} graded grant-periods (keyword-matched grants, {k} NIH institutes, {span})."
+    base_p = f"Weighted share of the {n_p} grant-periods graded as biomarker research ({k} NIH institutes, {span})."
     hover = "Hover for rubric codes and raw counts."
     d3_note = f"Evidence strength runs weak to strong, left to right or top to bottom; “{label(DIM3_UNRANKED[0])}” is not ranked."
     early = (
@@ -1364,6 +1433,8 @@ def build_figures(
     figs: list[dict] = []
 
     def add(fid, section, chart, notes):
+        if "Unit:" not in notes:
+            notes = f"{unit_g} {notes}"
         figs.append({"id": fid, "section": section, "chart": chart, "notes": notes})
 
     def by_period(frame, code, codes):
@@ -1576,7 +1647,7 @@ def build_figures(
                 cols,
                 title_fn(t),
                 f"Each row is the biomarker-research grants with one {what} and sums to 100%. Darker = larger share. "
-                "The last column gives the number of graded grants in the row.",
+                "The last column gives the number of graded grant-periods in the row.",
                 ramp,
                 col_labels=wrap,
                 row_n=True,
@@ -1584,7 +1655,7 @@ def build_figures(
                 hover=("Row", "Column"),
                 col_angle=angle,
             ),
-            f"{base_p} Rows with fewer than {MIN_DENOM} graded grants are not shown as shares.{kept_note(t, row)} {hover}",
+            f"{base_p} Rows with fewer than {MIN_DENOM} graded grant-periods are not shown as shares.{kept_note(t, row)} {hover}",
         )
 
     def majority(t, row, col, code):
@@ -1846,6 +1917,53 @@ def subproject_reconciliation(records: pd.DataFrame) -> pd.DataFrame:
     g["ratio"] = (g["sub_cost"] / g["parent_cost"]).where(g["parent_cost"] > 0)
     g["match"] = (g["ratio"] - 1).abs() <= 0.01
     return g.reset_index()
+
+
+def pi_names(text) -> frozenset[str]:
+    """The PI names of a PI_NAMEs field: upper case, '(contact)' removed."""
+    if pd.isna(text):
+        return frozenset()
+    parts = str(text).upper().replace("(CONTACT)", "").split(";")
+    return frozenset(" ".join(x.split()).strip(" ,.") for x in parts) - {""}
+
+
+def subproject_independence(subs: pd.DataFrame, parents: pd.DataFrame) -> pd.DataFrame:
+    """Compare each sub-project record with its parent award-year record(s).
+
+    subs, parents: columns core, fy, abstract_key (``abstract_key``; '' when
+    there is no abstract), pi (PI_NAMEs) and org (ORG_NAME); subs also
+    app_id and activity. A parent is a record of the same core project and
+    fiscal year that is not a sub-project; there can be several
+    (supplements). Returns subs with parent_found, parent_has_abstract and
+    three flags that are True when the sub-project matches NONE of its
+    parent records: diff_abstract (missing when the sub-project or every
+    parent lacks an abstract), diff_pi (no PI name in common; missing when
+    either side has no name) and diff_org (missing when either is blank).
+    """
+    par = {k: g for k, g in parents.groupby(["core", "fy"])}
+
+    def norm(x):
+        return "" if pd.isna(x) else " ".join(str(x).upper().split())
+
+    rows = []
+    for r in subs.itertuples(index=False):
+        g = par.get((r.core, r.fy))
+        row = {"app_id": r.app_id, "parent_found": g is not None}
+        row.update(parent_has_abstract=False, diff_abstract=None, diff_pi=None)
+        row["diff_org"] = None
+        if g is not None:
+            keys = [k for k in g["abstract_key"] if k]
+            row["parent_has_abstract"] = bool(keys)
+            if keys and r.abstract_key:
+                row["diff_abstract"] = r.abstract_key not in keys
+            mine, theirs = pi_names(r.pi), [pi_names(x) for x in g["pi"]]
+            if mine and any(theirs):
+                row["diff_pi"] = not any(mine & t for t in theirs)
+            org, orgs = norm(r.org), [norm(x) for x in g["org"] if norm(x)]
+            if org and orgs:
+                row["diff_org"] = org not in orgs
+        rows.append(row)
+    return subs.merge(pd.DataFrame(rows), on="app_id", how="left")
 
 
 def core_project_consistency(counted: pd.DataFrame) -> pd.DataFrame:
