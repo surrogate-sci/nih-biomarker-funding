@@ -1,10 +1,10 @@
 # Full corpus with recovered abstracts, and a Step 0 screen of every grant
 
-**Goal:** A rebuilt corpus of the keyword-matched NIH award-year records for 13 institutes with the best available abstract for each, and a Step 0 screen of every distinct abstract in it, so that the biomarker report's population is the screened-in grants rather than an estimate from a 20k sample.
+**Goal:** A rebuilt corpus of the keyword-matched NIH award-year records for 13 institutes with the best available abstract for each, and a Step 0 screen of every grant or own-unit sub-project in it, so that the biomarker report's population is the screened-in grants rather than an estimate from a 20k sample.
 
 **Scope.** In: the records in `data/nih_biomarker_unified_2004-2024.csv` from the 12 pilot institutes plus NIEHS (AG, AI, AR, CA, DA, DK, EB, ES, GM, HD, HL, MH, NS), FY2004–2024, after the P30 rule used by `scripts/sample_grants.py` (P30 kept only when `NIH_SPENDING_CATS` contains "clinical"): 278,964 award-year records in 76,283 grants (core projects), plus the sub-projects that are their own units; recovery of unusable bulk abstracts from the RePORTER API; a Step 0-only screen with Luna through a sealed pi harness. Out: grading Dimensions 1–3 (a later run on the screened-in grants), changes to RUBRIC.md, embeddings.
 
-Decisions made by Manjari (2026-12-15): the 12 pilot institutes plus NIEHS, after the P30 rule (changed from all institutes on 2026-12-15); the screen grades each distinct abstract once; the prompt is RUBRIC.md's Step 0 text verbatim; the full corpus is screened in stages, not all at once. The grader is `openai/gpt-6-luna` called directly through a sealed pi harness, not Codex/Astra. If Luna fails the Step 6 controls, the fallbacks are Claude Haiku or open models through Manjari's Featherless AI account.
+Decisions made by Manjari (2026-12-15): the 12 pilot institutes plus NIEHS, after the P30 rule (changed from all institutes on 2026-12-15); Step 0 screens each unit (a grant, or a sub-project with its own abstract) once, using its most recent usable abstract: 87,277 screens. Grading of Dimensions 1–3 later happens at the unique-abstract level (each distinct abstract within a unit); the prompt is RUBRIC.md's Step 0 text verbatim; the full corpus is screened in stages, not all at once. The grader is `openai/gpt-6-luna` called directly through a sealed pi harness, not Codex/Astra. If Luna fails the Step 6 controls, the fallbacks are Claude Haiku or open models through Manjari's Featherless AI account.
 
 ## Context
 
@@ -68,11 +68,25 @@ The scorer validates the reply against the three Step 0 outcomes. The thinking l
 **Decide (user):** before Step 7, the control sizes (1,000 and 500), Luna's thinking level, and the agreement level that is acceptable.
 
 ### Step 7: Estimate and run the full screen, in stages
-**What:** Estimate the calls (distinct abstracts from Step 4) for each stage, measured from the smoke test. Run in stages (for example by fiscal year or institute), so any stage can be re-run alone. Get approval before launching each stage. Append a row per stage to the local run log.
-**Output:** Step 0 outcome for every distinct abstract, mapped back to every award-year record.
+**What:** Estimate the calls (one per unit, 87,277 in total) for each stage, measured from the smoke test. Run in stages (for example by fiscal year or institute), so any stage can be re-run alone. Get approval before launching each stage. Append a row per stage to the local run log.
+**Output:** Step 0 outcome for every unit, applied to all of that unit's award-year records.
 
 ### Step 8: Release
 **What:** Add the Step 0 outcome to the corpus; new minor dataset release (v3.2), leaving the existing release assets untouched. Upload only with Manjari's approval.
+
+## Screening report (systematic-review style)
+
+The screen is reported the way systematic reviews report screening (PRISMA-style flow), with counts at each stage:
+
+1. **Identified:** award-year records matched by keyword (unified dataset), 13 institutes, FY2004–2024.
+2. **Excluded before screening:** P30 centre grants without a clinical spending category; records outside scope.
+3. **Units formed:** records grouped into grants (core projects) and own-unit sub-projects. For each unit, the abstract screened is its **most recent usable abstract**: the latest fiscal year whose abstract passes the usability rule, from the bulk files or else the RePORTER API. Record the abstract's source and fiscal year per unit.
+4. **Not screenable:** units with no usable abstract in any year (252 in the Dec 15 build), with reasons.
+5. **Screened:** one Step 0 decision per unit, from a single grader (`gpt-6-luna`, sealed pi harness, RUBRIC.md Step 0 text verbatim, recorded thinking level and prompt hash).
+6. **Outcome:** included (biomarker research) or excluded, with the exclusion reason being the Step 0 code (infrastructure or support; disease research without a biomarker component).
+7. **Screening reliability:** the retest and full-rubric agreement controls from Step 6, and the human spot checks, reported alongside the flow.
+
+The report states that screening used one abstract per unit, so a unit whose abstract changed is screened on its latest version only. Grading of Dimensions 1–3 then covers every distinct abstract of each included unit.
 
 ## Output spec
 
