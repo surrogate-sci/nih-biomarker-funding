@@ -104,8 +104,9 @@ N_MULTI = f"{int((_U.k > 1).sum()):,}"
 N_DIFF0 = f"{int((_U.s0 > 1).sum()):,}"
 N_DIFF1 = f"{int((_U.d1 > 1).sum()):,}"
 N_MULTI_PERIOD = f"{int((G.groupby('core').period.nunique() > 1).sum()):,}"
-PAIRS = br.grade_change_pairs(R)
-CHANGE = br.grade_change_table(PAIRS)
+N_BOOT = 2000
+PAIRS = br.grading_pairs(R)
+AGREE = br.pair_agreement_table(PAIRS, n_boot=N_BOOT, seed=0)
 N_SUB = f"{int(R.is_sub.sum()):,}"
 N_SUB_OUT = f"{int((R.is_sub & R.parent_in_pool).sum()):,}"
 N_NOCOST = f"{int((R.cost_source == 'none').sum()):,}"
@@ -128,10 +129,10 @@ Every number and figure is computed when the report renders (`analysis/biomarker
 
 # How to read the figures
 
-Every figure shows all of its numbers at once; there are no filters. **Hover** over a bar, cell or point for the rubric code, the weighted share and the raw number of graded grants behind it.
+Every figure shows all of its numbers at once; there are no filters. **Hover** over a bar, cell or point for the rubric code, the weighted share and the raw number of graded grant-periods behind it.
 
 - **Unit: the grant in a fiscal-year period.** A grant is a core project (`CORE_PROJECT_NUM`): all fiscal years and sub-projects of one award share it. Counts and shares count a grant once in each `{python} br.BIN_YEARS`-year period in which it was active, meaning it has a graded record in that period, under the grade its records carry in that period. No record is chosen to stand for a grant, so a grant graded differently in two periods is counted under each grade, once per period. The `{python} N_GRANTS` grants give `{python} N_UNITS` grant-periods; `{python} N_MULTI_PERIOD` grants appear in more than one period. All-years figures are built from the same grant-periods as the figures of change over time.
-- **Several records of one grant in one period.** `{python} N_MULTI` grant-periods have more than one graded record (other fiscal years of the period, or sub-projects). Each record then carries an equal share of the grant-period, under its own grade, institute and category. The records carry different Step 0 outcomes in `{python} N_DIFF0` of these grant-periods and different Dimension 1 codes in `{python} N_DIFF1`. How often grades differ between fiscal years is shown under "Grants counted".
+- **Several records of one grant in one period.** `{python} N_MULTI` grant-periods have more than one graded record (other fiscal years of the period, or sub-projects). Each record then carries an equal share of the grant-period, under its own grade, institute and category. The records carry different Step 0 outcomes in `{python} N_DIFF0` of these grant-periods and different Dimension 1 codes in `{python} N_DIFF1`. How well a grant's gradings in different fiscal years agree is shown under "Grants counted".
 - **Unit of the dollar figures: the award-year.** Dollars are annual awards, added up over fiscal years; each award-year's dollars follow the grade of its own abstract.
 
 - **Labels.** Figures use plain-English labels for the rubric's codes (for example "Prognostic: risk" for `prognostic_risk`). The labels follow the code names in `data/RUBRIC.md`; the full list is in the appendix.
@@ -150,29 +151,44 @@ fmt_table(br.accounting_table(R, G))
 
 **Records without a usable abstract are dropped from every count, share and dollar amount in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A record is *counted* when its abstract is usable and the grader returned valid rubric codes; a grant-period is counted when at least one of its records is. The Step 0 rows count grant-periods; a grant-period whose records carry different outcomes is split equally among them, so these rows are rounded. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grant-periods with a record graded as biomarker research.
 
-## How often a grant's grade differs between fiscal years
+## Agreement between a grant's gradings in different fiscal years
 
 ```{python}
-_t = pd.DataFrame(
-    {
-        "Grade compared": CHANGE.measure,
-        "Identical abstract: pairs": CHANGE.pairs_identical,
-        "Identical abstract: different grade": [f"{v:.1%}" for v in CHANGE.share_identical],
-        "Changed abstract: pairs": CHANGE.pairs_changed,
-        "Changed abstract: different grade": [f"{v:.1%}" for v in CHANGE.share_changed],
-    }
-)
-fmt_table(_t)
-_s0 = CHANGE.iloc[0]
+def _ci(r, m):
+    return f"{r[m]:.2f} ({r[m + '_lo']:.2f}–{r[m + '_hi']:.2f})"
+
+
+_a = {k: AGREE[AGREE.kind == k].set_index("dim") for k in br.PAIR_TYPES}
+_n = {k: _a[k].iloc[0] for k in _a}
+_cols = {"Grade compared": list(br.PAIR_DIMS.values())}
+for k, name in br.PAIR_TYPES.items():
+    head = f"{name} ({_n[k].pairs:,} pairs, {_n[k].grants:,} grants)"
+    _cols[f"{head}: mean Jaccard"] = [_ci(_a[k].loc[d], "jaccard") for d in br.PAIR_DIMS]
+    _cols[f"{name}: MCC"] = [_ci(_a[k].loc[d], "mcc") for d in br.PAIR_DIMS]
+fmt_table(pd.DataFrame(_cols))
 md(
-    f"A pair is two graded records of the same grant in different fiscal years; sub-project records are left out. "
-    f"There are {len(PAIRS):,} pairs. In {_s0.pairs_identical:,} of them (from {_s0.grants_identical:,} grants) the two "
-    "abstracts are identical after collapsing whitespace, so the grader graded the same text twice: a different grade "
-    "there is grader test–retest inconsistency. In the other "
-    f"{_s0.pairs_changed:,} (from {_s0.grants_changed:,} grants) the abstract changed: a different grade there is grader "
-    "inconsistency plus any real change. Step 0 is compared over all pairs; Dimensions 1–3 over the pairs in which both "
-    "records are graded as biomarker research. A grant with three records makes three pairs, so pairs are not independent. "
-    "**It is not known whether the grade changes among changed abstracts exceed the test–retest noise.**"
+    f"A pair is two gradings of the same grant in different fiscal years; sub-project records are left out. "
+    f"There are {len(PAIRS):,} pairs. In {_n['identical'].pairs:,} of them (from {_n['identical'].grants:,} grants) "
+    "the two abstracts are identical after collapsing whitespace, so the grader graded the same text twice (grader "
+    f"test–retest). In the other {_n['changed'].pairs:,} (from {_n['changed'].grants:,} grants) the abstract changed, "
+    "so a difference there is grader inconsistency plus any real change.\n\n"
+    "The Jaccard index compares the codes of the two gradings: 1 = both gradings gave the same codes, 0 = no code in "
+    "common; the table gives its mean over the pairs. MCC (the multiclass Matthews correlation, Gorodkin's R~K~) "
+    "is a correlation between the two gradings' codes: 1 = the same code in every pair, 0 = no association. "
+    "Jaccard uses the primary and secondary codes of Dimensions 1 and 2 together; MCC and the tables below use "
+    "primary codes only. A grading that exits at Step 0 keeps its exit code as its code in Dimensions 1–3, so every "
+    "pair is in every row. Codes are compared as graded, not as families. Neither measure is corrected for chance "
+    f"agreement. Intervals are 95% bootstrap intervals that resample grants and keep all pairs of a grant "
+    f"({N_BOOT:,} replicates), since a grant with three records makes three pairs. Counts are raw, not weighted.\n\n"
+    "**It is not known whether the differences among changed abstracts exceed grader inconsistency.**"
+)
+for f in br.pair_tables(PAIRS, ORDER, RAMP):
+    display(HTML(br.chart_html(f["chart"], f"fig-{f['id']}")))
+display(HTML(f'<p class="fig-notes">{f["notes"]}</p>'))
+md(
+    f"The Dimension 1 tables group the {len(DIM1)} intended-use codes into the families of the appendix, because a "
+    "table of every code against every code is too large to read here; the Jaccard and MCC values above use the codes "
+    "themselves."
 )
 ```
 
@@ -188,7 +204,7 @@ interp()
 
 ```{python}
 md(
-    f"::: {{.callout-important}}\n## {SUR_LABEL}: {br.small_pct(SUR['share'])} of biomarker-research grants, "
+    f"::: {{.callout-important}}\n## {SUR_LABEL}: {br.small_pct(SUR['share'])} of biomarker-research grant-periods, "
     f"{br.small_pct(SUR['usd_share'])} of the dollars\n\n"
     f"“{SUR_LABEL}” (`{br.ALWAYS_SHOWN[0]}`) is the primary intended use in records of **{SUR['grants_n']} of the "
     f"{SUR['grants_of']:,}** sampled grants with a record graded as biomarker research ({SUR['units_n']} of "

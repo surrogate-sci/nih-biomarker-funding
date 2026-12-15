@@ -14,6 +14,14 @@ structural null can be passed as its own label when wanted.
   at the same rates?).
 - ``bootstrap_ci``: percentile CI for any statistic, resampling grants
   (optionally within strata), reporting how many replicates were undefined.
+
+Two gradings of the same grant (no chance correction):
+
+- ``jaccard``: Jaccard index between two sets of codes.
+- ``gorodkin_rk``: multiclass Matthews correlation (Gorodkin's R_K) of a
+  K x K table of paired codes.
+- ``cluster_bootstrap``: percentile CI resampling clusters (grants), keeping
+  every pair of a drawn cluster.
 """
 
 from __future__ import annotations
@@ -161,3 +169,78 @@ def bootstrap_ci(
         "hi": float(hi),
         "undefined_share": float(1 - len(ok) / n_boot),
     }
+
+
+def jaccard(a, b) -> float:
+    """Jaccard index of two collections of codes: |A & B| / |A | B|.
+
+    Nulls (None, NaN, '') are dropped and repeats count once. 1 = the same
+    codes, 0 = no code in common. Two empty sets count as the same codes (1).
+    """
+
+    def clean(x) -> set:
+        return {
+            str(v)
+            for v in x
+            if v is not None
+            and not (isinstance(v, float) and math.isnan(v))
+            and v != ""
+        }
+
+    a, b = clean(a), clean(b)
+    union = a | b
+    return 1.0 if not union else len(a & b) / len(union)
+
+
+def gorodkin_rk(table) -> float:
+    """Multiclass Matthews correlation (Gorodkin's R_K) of a K x K table.
+
+    table[i, j] = number of pairs with code i in the first grading and code
+    j in the second. 1 = the same code in every pair; 0 = no association.
+    The value is the same for the transposed table. NaN when either grading
+    uses a single code (the denominator is zero) or the table is empty.
+    """
+    t = np.asarray(table, dtype=float)
+    n = t.sum()
+    row, col = t.sum(1), t.sum(0)
+    num = np.trace(t) * n - row @ col
+    den = math.sqrt((n * n - row @ row) * (n * n - col @ col))
+    return float(num / den) if den > 0 else math.nan
+
+
+def cluster_bootstrap(
+    per_cluster,
+    stats: dict[str, Callable[[np.ndarray], float]],
+    n_boot: int = 2000,
+    seed: int = 0,
+    level: float = 0.95,
+) -> dict[str, dict]:
+    """Percentile CIs from resampling clusters, not the items inside them.
+
+    per_cluster: array of shape (clusters, m) holding each cluster's ADDITIVE
+    summary (sums, counts, a flattened table of its pairs). A replicate draws
+    as many clusters as there are, with replacement, and adds up their rows,
+    so every pair of a drawn cluster stays together. Each function in
+    ``stats`` maps such a length-m total to a number; all of them are
+    evaluated on the same replicates.
+
+    Returns, per statistic: estimate (on the data), lo, hi and
+    undefined_share (replicates where it was NaN, left out of the interval).
+    """
+    x = np.asarray(per_cluster, dtype=float)
+    c = len(x)
+    rng = np.random.default_rng(seed)
+    draws = rng.multinomial(c, np.full(c, 1 / c), size=n_boot) @ x
+    q = [(1 - level) / 2, 1 - (1 - level) / 2]
+    out = {}
+    for name, f in stats.items():
+        vals = np.array([f(d) for d in draws], dtype=float)
+        ok = vals[~np.isnan(vals)]
+        lo, hi = np.quantile(ok, q) if len(ok) else (math.nan, math.nan)
+        out[name] = {
+            "estimate": float(f(x.sum(0))),
+            "lo": float(lo),
+            "hi": float(hi),
+            "undefined_share": float(1 - len(ok) / n_boot),
+        }
+    return out

@@ -268,42 +268,135 @@ class TestGrantPeriods(unittest.TestCase):
         self.assertAlmostEqual(t.loc["monitoring", "w"], 1.0)
 
 
-class TestGradeChange(unittest.TestCase):
+class TestGradingPairs(unittest.TestCase):
     def setUp(self):
+        # A: three fiscal years; B: biomarker research, then a Step 0 exit;
+        # C: two records in one year; D: one record is a sub-project.
         self.r = pd.DataFrame(
             {
                 "core": ["A", "A", "A", "B", "B", "C", "C", "D", "D"],
                 "app_id": list("123456789"),
-                "fy": [2010, 2011, 2012, 2010, 2011, 2010, 2010, 2010, 2011],
+                "fy": [2011, 2010, 2012, 2010, 2011, 2010, 2010, 2010, 2011],
                 "counted": True,
                 "is_sub": [False] * 7 + [False, True],
                 "abstract_key": ["x", "x", "y", "p", "p", "q", "q", "s", "s"],
                 "past_step0": [True, True, True, True, False, True, True, True, True],
-                "step0": ["bio"] * 4 + ["exit"] + ["bio"] * 4,
-                "dim1_family": ["d", "m", "d", "d", "", "d", "d", "d", "d"],
-                "dim2_family": ["o"] * 9,
-                "dim3_code": ["c", "c", "w", "c", "", "c", "c", "c", "c"],
+                "step0": ["biomarker research"] * 4
+                + ["not_applicable"]
+                + ["biomarker research"] * 4,
+                "dim1_primary": [
+                    "monitoring",
+                    "diagnostic",
+                    "diagnostic",
+                    "diagnostic",
+                    "not_applicable",
+                ]
+                + ["diagnostic"] * 4,
+                "dim1_secondary": [
+                    "diagnostic",
+                    "monitoring",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                ],
+                "dim2_primary": ["observational_cohort"] * 4
+                + [""]
+                + ["observational_cohort"] * 4,
+                "dim2_secondary": ["", "experimental_rct", "", "", "", "", "", "", ""],
+                "dim3_code": ["correlational"] * 4 + [""] + ["correlational"] * 4,
             }
         )
-        self.pairs = br.grade_change_pairs(self.r)
+        self.pairs = br.grading_pairs(self.r)
+
+    def pair(self, core, fy_a, fy_b):
+        p = self.pairs
+        return p[(p.core == core) & (p.fy_a == fy_a) & (p.fy_b == fy_b)].iloc[0]
 
     def test_pairs_are_cross_year_and_skip_sub_projects(self):
         # A: 3 pairs; B: 1; C: same year, none; D: one record is a sub-project
         self.assertEqual(self.pairs["core"].tolist().count("A"), 3)
         self.assertEqual(sorted(set(self.pairs["core"])), ["A", "B"])
-        same = self.pairs[self.pairs.same_abstract]
-        self.assertEqual(len(same), 2)  # A 2010-2011 and B 2010-2011
+        self.assertEqual(int(self.pairs.same_abstract.sum()), 2)  # A 2010-11, B
 
-    def test_table_splits_identical_and_changed_abstracts(self):
-        t = br.grade_change_table(self.pairs).set_index("measure")
-        s0 = t.loc["Step 0 outcome"]
-        self.assertEqual((s0.pairs_identical, s0.changed_identical), (2, 1))
-        self.assertEqual((s0.pairs_changed, s0.changed_changed), (2, 0))
-        d1 = t.loc["Dimension 1 family"]  # only pairs with both biomarker: A's
-        self.assertEqual((d1.pairs_identical, d1.changed_identical), (1, 1))
-        self.assertEqual((d1.pairs_changed, d1.changed_changed), (2, 1))
-        self.assertEqual(d1.grants_changed, 1)
-        self.assertAlmostEqual(t.loc["Dimension 3 code", "share_changed"], 1.0)
+    def test_a_is_the_earlier_fiscal_year(self):
+        self.assertTrue((self.pairs.fy_a < self.pairs.fy_b).all())
+        p = self.pair("A", 2010, 2011)  # the 2010 record comes second in the data
+        self.assertEqual((p.dim1_a, p.dim1_b), ("diagnostic", "monitoring"))
+
+    def test_jaccard_uses_primary_and_secondary_sets(self):
+        p = self.pair("A", 2010, 2011)  # {diag, monit} twice; primaries differ
+        self.assertEqual(p.jaccard_dim1, 1.0)
+        self.assertEqual(p.jaccard_dim2, 0.5)  # {cohort, rct} vs {cohort}
+        self.assertEqual(p.jaccard_step0, 1.0)
+        q = self.pair("A", 2010, 2012)  # {diag, monit} vs {diag}
+        self.assertEqual(q.jaccard_dim1, 0.5)
+
+    def test_step0_exit_is_the_code_in_every_dimension(self):
+        p = self.pair("B", 2010, 2011)
+        self.assertEqual(
+            (p.dim2_a, p.dim2_b), ("observational_cohort", "not_applicable")
+        )
+        self.assertEqual(p.dim3_b, "not_applicable")
+        for d in br.PAIR_DIMS:
+            self.assertEqual(p[f"jaccard_{d}"], 0.0)
+
+    def test_agreement_table_has_the_same_n_in_every_dimension(self):
+        t = br.pair_agreement_table(self.pairs, n_boot=50)
+        for kind, n, grants in (("identical", 2, 2), ("changed", 2, 1)):
+            rows = t[t.kind == kind]
+            self.assertEqual(len(rows), len(br.PAIR_DIMS))
+            self.assertEqual(set(rows.pairs), {n})
+            self.assertEqual(set(rows.grants), {grants})
+        j = t.set_index(["dim", "kind"])["jaccard"]
+        self.assertAlmostEqual(j["dim1", "identical"], 0.5)  # A: 1, B: 0
+        self.assertAlmostEqual(j["dim1", "changed"], 0.5)  # A: 0.5 and 0.5
+        self.assertAlmostEqual(j["step0", "changed"], 1.0)
+        self.assertAlmostEqual(
+            j["dim2", "difference"], j["dim2", "changed"] - j["dim2", "identical"]
+        )
+
+    def test_paired_counts_keep_the_direction(self):
+        order = ["diagnostic", "monitoring", "not_applicable"]
+        t = br.paired_counts(self.pairs, "dim1", True, order).set_index(
+            ["earlier", "later"]
+        )["n"]
+        self.assertEqual(t["diagnostic", "monitoring"], 1)  # A 2010 -> 2011
+        self.assertEqual(t["monitoring", "diagnostic"], 0)
+        self.assertEqual(t["diagnostic", "not_applicable"], 1)  # B
+        self.assertEqual(int(t.sum()), 2)
+        ch = br.paired_counts(self.pairs, "dim1", False, order).set_index(
+            ["earlier", "later"]
+        )["n"]
+        self.assertEqual(ch["monitoring", "diagnostic"], 1)  # A 2011 -> 2012
+        self.assertEqual(ch["diagnostic", "diagnostic"], 1)  # A 2010 -> 2012
+        with self.assertRaises(ValueError):
+            br.paired_counts(self.pairs, "dim1", True, ["diagnostic"])
+
+    def test_paired_counts_collapse_to_families(self):
+        groups = {"diagnostic": "use", "monitoring": "use"}
+        t = br.paired_counts(
+            self.pairs, "dim1", False, ["use", "not_applicable"], groups
+        )
+        self.assertEqual(int(t.set_index(["earlier", "later"])["n"]["use", "use"]), 2)
+
+    def test_paired_table_draws_counts_totals_and_diagonal(self):
+        order = ["diagnostic", "monitoring", "not_applicable"]
+        t = br.paired_counts(self.pairs, "dim1", True, order)
+        spec = br.paired_table(t, order, "t", "s", RAMP).to_dict()
+        self.assertEqual(len(spec["layer"]), 4)
+        self.assertEqual(spec["layer"][0]["encoding"]["fill"]["field"], "n")
+        totals = list(spec["datasets"].values())
+        self.assertTrue(
+            any(
+                r.get("r") == "Total" and r.get("c") == "Total" and r["n"] == 2
+                for d in totals
+                for r in d
+            )
+        )
 
     def test_abstract_key_ignores_whitespace_only(self):
         k = br.abstract_key(pd.Series(["a  b\n c", "a b c", "a b d", None]))

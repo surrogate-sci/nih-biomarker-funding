@@ -72,41 +72,57 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 
 There is no grants/dollars toggle and no fiscal-year filter: dollars have figures 4-5 and time has figures 2, 6 and 10. Rows with fewer than 30 graded grants are shown as "too few grants", except the surrogate-endpoint row, which is shown and marked "few grants". The appendix repeats figures 3, 4, 7, 8 and 11 with full codes, and figure 12 with design families.
 
-## How often a grant's grade changes between fiscal years
+## Agreement between a grant's gradings in different fiscal years
 
-A short table in the report's notes, from a tested function (`grade_change_pairs`, `grade_change_table`). Pairs are two counted records of the same core project in different fiscal years; sub-project records are excluded. Each pair is one of:
+In the report's notes ("Grants counted"), from tested functions (`grading_pairs`, `pair_agreement_table`, `paired_counts` in `scripts/biomarker_report.py`; `jaccard`, `gorodkin_rk`, `cluster_bootstrap` in `scripts/agreement.py`). A pair is two counted records of the same core project in different fiscal years; sub-project records are excluded. Each pair is one of:
 
-- **(a) identical abstract** (after collapsing whitespace): the grader graded the same text twice, so a different grade is grader test–retest inconsistency;
-- **(b) changed abstract**: a different grade is grader inconsistency plus any real change.
+- **(a) identical abstract** (after collapsing whitespace): the grader graded the same text twice, so this is grader test–retest;
+- **(b) changed abstract**: grader inconsistency plus any real change.
 
-Shown side by side with n pairs and n grants: % of pairs with a different Step 0 outcome (all pairs), and a different Dimension 1 family, Dimension 2 family and Dimension 3 code (pairs where both records are biomarker research). The report says only that it is unknown whether the changes in (b) exceed the test–retest noise in (a).
+No percentage of pairs "with a different grade" is shown anywhere [withdrawn: not a proper test–retest metric, and not understandable]. Three things are computed instead, for (a) and (b) separately. Every pair contributes to every dimension, with the same n: a grading that exits at Step 0 carries its exit code (`not_applicable` or `disease_non_biomarker`) as its code in Dimensions 1–3, so nothing is conditioned on both gradings being biomarker research. Codes are used as graded (code level, not families).
 
-Measured on the Dec 4 run: 3,138 pairs, 1,576 with identical abstracts (from 1,295 grants) and 1,562 with changed abstracts (from 945 grants). A grant with three records makes three pairs, so pairs are not independent.
+1. **Mean Jaccard index** between the two gradings' code sets. Dimensions 1 and 2: the set {primary, secondary}, nulls dropped. Step 0 and Dimension 3: one code, so 1 if equal and 0 if not. 1 = both gradings gave the same codes, 0 = no code in common.
+2. **Multiclass MCC (Gorodkin's R_K)** on the primary codes, from the paired table below. Implemented with numpy.
+3. **Paired contingency table** of primary codes: rows = the grade in the earlier fiscal year, columns = the grade in the later fiscal year, not symmetrised, raw pair counts with row and column totals, shaded with the `SEQUENTIAL_BLUE` ramp, diagonal outlined, plain-English labels, counts in the hover. One table per pair type.
 
-| Grade compared | Identical abstract: pairs | different grade | Changed abstract: pairs | different grade |
+Jaccard is the set-based measure (primary and secondary codes); MCC and the paired tables use primary codes only.
+
+95% intervals are percentile intervals from a grant-cluster bootstrap: grants are resampled with replacement and all pairs of a drawn grant are kept; 2,000 replicates; seed 0. One resample of grants per replicate gives (a), (b) and the difference (b − a) together, since a grant can have pairs of both types. No chance correction and no kappa [not wanted yet].
+
+**In the biomarker report**: only the small table (dimension × identical/changed: mean Jaccard and MCC with intervals, n pairs, n grants), and the paired tables for Step 0 and Dimension 1. The Dimension 1 tables there are collapsed to families (22 codes do not fit a readable table), and the report says so; Jaccard and MCC stay at code level. The report says in one sentence what Jaccard means and that it is unknown whether the differences in (b) exceed the grader inconsistency in (a).
+
+**In the later LLM-evaluation report** (not built now): the full analysis, including the difference (b − a) with its interval and the full set of paired tables (Dimension 1 at code level, Dimensions 2 and 3). The same pairs serve it as a test–retest measure at no extra grading cost.
+
+Measured on the Dec 4 run: 3,138 pairs, 1,576 with identical abstracts (from 1,295 grants) and 1,562 with changed abstracts (from 945 grants); the same n in every row. A grant with three records makes three pairs, which is why the bootstrap resamples grants. No counted grading has an empty code set, and no secondary code repeats its primary. Estimate (95% interval):
+
+| Grade compared | Measure | (a) identical abstract | (b) changed abstract | (b) − (a) |
 |---|---|---|---|---|
-| Step 0 outcome | 1,576 | 29 (1.8%) | 1,562 | 141 (9.0%) |
-| Dimension 1 family | 852 | 37 (4.3%) | 758 | 202 (26.6%) |
-| Dimension 2 family | 852 | 34 (4.0%) | 758 | 78 (10.3%) |
-| Dimension 3 code | 852 | 41 (4.8%) | 758 | 105 (13.9%) |
+| Step 0 outcome | Mean Jaccard | 0.98 (0.97 to 0.99) | 0.91 (0.89 to 0.93) | -0.07 (-0.09 to -0.05) |
+| Step 0 outcome | MCC | 0.97 (0.96 to 0.98) | 0.85 (0.82 to 0.88) | -0.12 (-0.15 to -0.09) |
+| Dimension 1 (intended use) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.77 (0.74 to 0.80) | -0.18 (-0.22 to -0.15) |
+| Dimension 1 (intended use) | MCC | 0.95 (0.93 to 0.96) | 0.73 (0.69 to 0.77) | -0.21 (-0.25 to -0.18) |
+| Dimension 2 (research design) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.75 to 0.80) | -0.17 (-0.20 to -0.14) |
+| Dimension 2 (research design) | MCC | 0.94 (0.92 to 0.95) | 0.75 (0.72 to 0.79) | -0.19 (-0.22 to -0.15) |
+| Dimension 3 (evidence strength) | Mean Jaccard | 0.96 (0.94 to 0.97) | 0.84 (0.82 to 0.87) | -0.11 (-0.14 to -0.09) |
+| Dimension 3 (evidence strength) | MCC | 0.94 (0.93 to 0.96) | 0.79 (0.75 to 0.82) | -0.16 (-0.19 to -0.12) |
 
-The same pairs serve the later LLM-evaluation report as a test–retest measure at no extra grading cost.
+MCC was defined in every bootstrap replicate. The intervals of (b) − (a) are reported here and to the LLM-evaluation report only; the biomarker report shows (a) and (b) and does not interpret them.
 
 ## Next: calibration candidates
 
-The pairs with different grades are test cases for a future calibration or scientist-judged run. Two types:
+The pairs whose two gradings carry different primary codes (the off-diagonal cells of the paired tables) are test cases for a future calibration or scientist-judged run. Two types:
 
-- identical-abstract pairs with different grades (grader inconsistency);
-- changed-abstract pairs with different grades (possible real change).
+- identical-abstract pairs off the diagonal (grader inconsistency);
+- changed-abstract pairs off the diagonal (possible real change).
 
-Pairs with a different grade, by type and dimension (a pair can appear in more than one row):
+Off-diagonal pairs, by type and dimension (a pair can appear in more than one row; primary codes at code level, Step 0 exits kept as codes):
 
-| Grade that differs | Identical abstract | Changed abstract |
+| Primary code that differs | Identical abstract | Changed abstract |
 |---|---|---|
 | Step 0 outcome | 29 | 141 |
-| Dimension 1 family | 37 | 202 |
-| Dimension 2 family | 34 | 78 |
-| Dimension 3 code | 41 | 105 |
+| Dimension 1 (intended use) | 70 | 349 |
+| Dimension 2 (research design) | 81 | 322 |
+| Dimension 3 (evidence strength) | 70 | 246 |
 
 Sub-project records and same-year records are not in these counts.
 
@@ -120,7 +136,7 @@ Altair (Vega-Lite), with Vega inlined through `vl-convert-python` so the HTML wo
 
 - **New**: `analysis/biomarker_report.qmd` with parameter `run` (default `astra_pilot`), rendered to a file named for the run; `scripts/biomarker_report.py` (weights, cell aggregation, forms A–C); `tests/test_biomarker_report.py`.
 - **Reused unchanged**: `scripts/eval_grades.py`; from `scripts/grading_report.py`: `data_root`, `load_screening`, `read_sample`, `abstract_status`, `load_runs` (called with the one run's entry), `add_gate`, and the `palette()` entries taken from `charts.py`.
-- **Not used here**: `palette()["models"]` (not Manjari's mapping), `code_distribution` tables, the matplotlib `plot_*` functions, `scripts/agreement.py`.
+- **Not used here**: `palette()["models"]` (not Manjari's mapping), `code_distribution` tables, the matplotlib `plot_*` functions, and the kappa functions of `scripts/agreement.py` (its `jaccard`, `gorodkin_rk` and `cluster_bootstrap` are used).
 - **`analysis/grading_report.qmd` is split, then removed** [D11]: A–B go to report 1; the multi-run parts of C–D and all of E go to report 3. Only report 2 is built now. `analysis/README.md` is rewritten, since its "one report" rule no longer holds.
 
 ## Decide (Manjari)
