@@ -37,7 +37,10 @@ The sample drew records. A record is one fiscal year of a grant, or one sub-proj
 
 The report opens with its only table: sampled → has abstract (217 do not) → valid grade (1 grant has none; 0 refusals) → usable abstract (`inspect_task.record_to_sample` drops empty, placeholder, title-only) → past Step 0.
 
-- **Step 0**: RUBRIC.md's three outcomes (biomarker research, `disease_non_biomarker`, `not_applicable`) are reported first, over all usable valid grants. Dim2 and Dim3 are null for the two exit codes, so every later figure counts only grants past Step 0 and says so in its caption.
+- **Step 0 is the LLM screening step** (Manjari, relayed 2026-12-15). The keyword pool is large because keywords screen loosely; Step 0 finds the relevant grants. Grant-periods graded `not_applicable` (infrastructure or support) or `disease_non_biomarker` are screened out and appear in no number of the report except in the screening step itself.
+  - **Section 1 is the screening funnel**: the keyword-matched pool (grant-periods and dollars), what the screen kept as biomarker research (grant-periods and dollars), and what it screened out, by exit. Measured on the Dec 4 run: the pool holds 139,872 grant-periods and $141.5B (exact). The graded sample has 19,097 grant-periods and stands for an estimated $142.6B. The screen keeps 10,668 sampled grant-periods as biomarker research (56% weighted; $78.0B, 55% of the estimated dollars) and screens out 5,226 as disease research without a biomarker component (28%; $32.7B, 23%) and 3,204 as infrastructure or support (16%; $32.0B, 22%). The screen keeps 68% of Clinical and 45% of Research grant-periods.
+  - Figures 1 and 2 (Step 0 by institute and over time) stay in section 1, reframed as the share of keyword-matched grant-periods the screen keeps; their headline is the screening yield. The yield by Clinical/Research category is given there too.
+  - Every other headline, figure, table, dollar total and callout covers screened-in biomarker-research units only. Figure 13 (Clinical vs Research) loses its Step 0 panel. The Step 0 rows leave the "Grants counted" table for the funnel table.
 - **Sampling design**: records were drawn by institute × fiscal year at 5% (CA), 7% (large) or 10% (small), with a floor of 50 per cell that binds in 86 of 252 cells. N_h is the cell's pool in the unified CSV under the sampler's P30 rule; a test checks that the sampler's rule applied to N_h reproduces the sample's cell sizes.
 - **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted units also stand for the sampled ones without a counted record. The calculation is done per grant-period, from the period's records only; within a period the weights sum to about the number of units (parent grants plus sub-project units) with a pool record in that period (checked on the Dec 4 run: 139,393 against 139,872 unit-periods in the pool; grants 120,157 against 120,153, sub-projects 19,237 against 19,719; sampled sub-project records without an abstract, mostly FY2007–08, cannot be graded and their weight is spread over all counted units of the institute). All shares are weighted; pooled values describe these 12 institutes only.
 - **Dollars**: record weight (N_h ÷ counted records in the cell) × dollars, in their own figures (4-5). A parent record's cost is `TOTAL_COST`; a sub-project record's is `TOTAL_COST_SUB_PROJECT`. Each sub-project unit carries its own cost. Where the parent award-year is in the pool, the costs of its own-unit sub-project records in the pool are subtracted from the parent's cost, so nothing is counted twice; a parent never goes below zero (several parent records of one award-year shed the cost in proportion to their `TOTAL_COST`). A rolled-in sub-project record keeps zero dollars when its parent award-year is in the pool. Measured: summed over the pool the dollars are $141.21B before and $141.53B after; the $0.32B difference is the excess in the 465 parent award-years whose pool sub-projects add up to more than the parent's total. 9,420 pool parent records (7,727 award-years) shed cost, 1,247 of them to zero. In the sample, 682 parent records (669 award-years) shed cost, 71 to zero, 39 clamped. The estimate over all graded records moves from $142.5B to $142.6B, and for biomarker research from $79.7B to $78.0B, because sub-project dollars now follow the sub-project's own grade.
@@ -62,8 +65,8 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 
 | # | Headline the reader should be able to say | Form | Rows / columns | Labels printed |
 |---|---|---|---|---|
-| 1 | "X% of keyword-matched grants are graded biomarker research; it ranges from A% to B% across institutes" | Stacked 100% horizontal bars | One bar per institute; 3 Step 0 segments | % in each segment |
-| 2 | "The biomarker-research share moved from X% to Y%" and which institutes differ | Small-multiple lines, 13 panels, one shared scale | Panel per institute; 3-year periods | FY2007–09 and last value |
+| 1 | "The screen keeps X% of keyword-matched grant-periods as biomarker research; from A% to B% across institutes" | Stacked 100% horizontal bars | One bar per institute; 3 Step 0 segments | % in each segment |
+| 2 | "The share the screen keeps moved from X% to Y%" and which institutes differ | Small-multiple lines, 13 panels, one shared scale | Panel per institute; 3-year periods | FY2007–09 and last value |
 | 3 | "The most common intended uses are X and Y; institute Z differs" | Shaded table | Dim1 families x institutes; columns sum to 100% | % in every cell |
 | 4 | "Surrogate-endpoint uses received an estimated $X of the $Y awarded to biomarker-research grants" | Horizontal bars, sorted by dollars | Dim1 families, pooled | $ at bar end; n beside the surrogate bar |
 | 5 | Which institute spends on which use | Shaded table | Dim1 families x institutes | $ in every cell |
@@ -74,7 +77,7 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 | 10 | "The correlational share moved from X% to Y%" | Small-multiple lines, one shared scale | Panel per Dim3 code, pooled | FY2007–09 and last value |
 | 11 | Evidence strength for each intended use | Shaded table | Dim1 families x Dim3; rows sum to 100% | %, n per row |
 | 12 | "X% of randomized-trial grants are graded experimental-weak for the biomarker" | Shaded table | Dim2 codes (full, so the RCT row is visible) x Dim3 | %, n per row |
-| 13 | "Clinical grants are graded biomarker research more/less often than research grants" | Grouped horizontal bars, shared scale | Step 0, Dim1 families, Dim2 families, Dim3; Clinical vs Research | % at bar end |
+| 13 | "The largest difference between Clinical and Research biomarker research is in X" | Grouped horizontal bars, shared scale | Dim1 families, Dim2 families, Dim3 (screened-in only); Clinical vs Research | % at bar end |
 
 There is no grants/dollars toggle and no fiscal-year filter: dollars have figures 4-5 and time has figures 2, 6 and 10. Rows with fewer than 30 graded grants are shown as "too few grants", except the surrogate-endpoint row, which is shown and marked "few grants". The appendix repeats figures 3, 4, 7, 8 and 11 with full codes, and figure 12 with design families.
 
@@ -85,7 +88,7 @@ In the report's notes ("Grants counted"), from tested functions (`grading_pairs`
 - **(a) identical abstract** (after collapsing whitespace): the grader graded the same text twice, so this is grader test–retest;
 - **(b) changed abstract**: grader inconsistency plus any real change.
 
-No percentage of pairs "with a different grade" is shown anywhere [withdrawn: not a proper test–retest metric, and not understandable]. Three things are computed instead, for (a) and (b) separately. Every pair contributes to every dimension, with the same n: a grading that exits at Step 0 carries its exit code (`not_applicable` or `disease_non_biomarker`) as its code in Dimensions 1–3, so nothing is conditioned on both gradings being biomarker research. Codes are used as graded (code level, not families).
+No percentage of pairs "with a different grade" is shown anywhere [withdrawn: not a proper test–retest metric, and not understandable]. Three things are computed instead, for (a) and (b) separately. The Step 0 row is screening agreement: both gradings' Step 0 outcome, over all pairs. Dimensions 1–3 are computed only on pairs in which both gradings screened in as biomarker research, so each row has its own n of pairs and grants [changed 2026-12-15: exit codes are no longer carried as codes of Dimensions 1–3]. Codes are used as graded (code level, not families).
 
 1. **Mean Jaccard index** between the two gradings' code sets. Dimensions 1 and 2: the set {primary, secondary}, nulls dropped. Step 0 and Dimension 3: one code, so 1 if equal and 0 if not. 1 = both gradings gave the same codes, 0 = no code in common.
 2. **Multiclass MCC (Gorodkin's R_K)** on the primary codes, from the paired table below. Implemented with numpy.
@@ -95,22 +98,22 @@ Jaccard is the set-based measure (primary and secondary codes); MCC and the pair
 
 95% intervals are percentile intervals from a grant-cluster bootstrap: grants are resampled with replacement and all pairs of a drawn grant are kept; 2,000 replicates; seed 0. One resample of grants per replicate gives (a), (b) and the difference (b − a) together, since a grant can have pairs of both types. No chance correction and no kappa [not wanted yet].
 
-**In the biomarker report**: only the small table (dimension × identical/changed: mean Jaccard and MCC with intervals, n pairs, n grants), and the paired tables for Step 0 and Dimension 1. The Dimension 1 tables there are collapsed to families (22 codes do not fit a readable table), and the report says so; Jaccard and MCC stay at code level. The report says in one sentence what Jaccard means and that it is unknown whether the differences in (b) exceed the grader inconsistency in (a).
+**In the biomarker report**: only the small table (dimension × identical/changed: mean Jaccard and MCC with intervals, n pairs, n grants), and the paired tables for Step 0 (all pairs) and Dimension 1 (pairs screened in at both gradings). The Dimension 1 tables there are collapsed to families (22 codes do not fit a readable table), and the report says so; Jaccard and MCC stay at code level. The report says in one sentence what Jaccard means and that it is unknown whether the differences in (b) exceed the grader inconsistency in (a).
 
 **In the later LLM-evaluation report** (not built now): the full analysis, including the difference (b − a) with its interval and the full set of paired tables (Dimension 1 at code level, Dimensions 2 and 3). The same pairs serve it as a test–retest measure at no extra grading cost.
 
-Measured on the Dec 4 run: 3,491 pairs (353 of them of sub-project units: 305 identical, 48 changed, all 48 changed ones with an unchanged project title), 1,881 with identical abstracts (from 1,490 grants) and 1,610 with changed abstracts (from 983 grants); the same n in every row. Without the sub-project pairs the table is that of the 3,138 grant pairs. A grant with three records makes three pairs, which is why the bootstrap resamples grants. No counted grading has an empty code set, and no secondary code repeats its primary. Estimate (95% interval):
+Measured on the Dec 4 run: 3,491 pairs (353 of sub-project units); 1,753 of them screened in at both gradings. A grant with three records makes three pairs, which is why the bootstrap resamples grants. Estimate (95% interval); n is pairs (grants):
 
-| Grade compared | Measure | (a) identical abstract | (b) changed abstract | (b) − (a) |
-|---|---|---|---|---|
-| Step 0 outcome | Mean Jaccard | 0.98 (0.98 to 0.99) | 0.91 (0.89 to 0.93) | -0.07 (-0.09 to -0.05) |
-| Step 0 outcome | MCC | 0.97 (0.96 to 0.98) | 0.85 (0.82 to 0.88) | -0.12 (-0.15 to -0.09) |
-| Dimension 1 (intended use) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.74 to 0.81) | -0.17 (-0.21 to -0.14) |
-| Dimension 1 (intended use) | MCC | 0.95 (0.93 to 0.96) | 0.74 (0.70 to 0.78) | -0.21 (-0.25 to -0.17) |
-| Dimension 2 (research design) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.76 to 0.81) | -0.17 (-0.20 to -0.14) |
-| Dimension 2 (research design) | MCC | 0.94 (0.93 to 0.95) | 0.76 (0.73 to 0.79) | -0.18 (-0.22 to -0.15) |
-| Dimension 3 (evidence strength) | Mean Jaccard | 0.96 (0.95 to 0.97) | 0.85 (0.82 to 0.87) | -0.11 (-0.14 to -0.08) |
-| Dimension 3 (evidence strength) | MCC | 0.94 (0.93 to 0.96) | 0.79 (0.76 to 0.82) | -0.15 (-0.19 to -0.12) |
+| Grade compared | Measure | n (a) | (a) identical abstract | n (b) | (b) changed abstract | (b) − (a) |
+|---|---|---|---|---|---|---|
+| Screening (Step 0 outcome) | Mean Jaccard | 1,881 (1,490) | 0.98 (0.98 to 0.99) | 1,610 (983) | 0.91 (0.89 to 0.93) | -0.07 (-0.09 to -0.05) |
+| Screening (Step 0 outcome) | MCC | 1,881 (1,490) | 0.97 (0.96 to 0.98) | 1,610 (983) | 0.85 (0.82 to 0.88) | -0.12 (-0.15 to -0.09) |
+| Dimension 1 (intended use) | Mean Jaccard | 977 (815) | 0.94 (0.93 to 0.95) | 776 (510) | 0.72 (0.67 to 0.77) | -0.22 (-0.27 to -0.17) |
+| Dimension 1 (intended use) | MCC | 977 (815) | 0.94 (0.92 to 0.96) | 776 (510) | 0.69 (0.63 to 0.75) | -0.25 (-0.31 to -0.19) |
+| Dimension 2 (research design) | Mean Jaccard | 977 (815) | 0.94 (0.93 to 0.95) | 776 (510) | 0.73 (0.70 to 0.77) | -0.21 (-0.25 to -0.17) |
+| Dimension 2 (research design) | MCC | 977 (815) | 0.93 (0.90 to 0.95) | 776 (510) | 0.72 (0.68 to 0.77) | -0.20 (-0.26 to -0.15) |
+| Dimension 3 (evidence strength) | Mean Jaccard | 977 (815) | 0.95 (0.94 to 0.97) | 776 (510) | 0.86 (0.83 to 0.90) | -0.09 (-0.13 to -0.05) |
+| Dimension 3 (evidence strength) | MCC | 977 (815) | 0.91 (0.88 to 0.94) | 776 (510) | 0.72 (0.65 to 0.79) | -0.20 (-0.26 to -0.12) |
 
 MCC was defined in every bootstrap replicate. The intervals of (b) − (a) are reported here and to the LLM-evaluation report only; the biomarker report shows (a) and (b) and does not interpret them.
 
@@ -121,14 +124,14 @@ The pairs whose two gradings carry different primary codes (the off-diagonal cel
 - identical-abstract pairs off the diagonal (grader inconsistency);
 - changed-abstract pairs off the diagonal (possible real change).
 
-Off-diagonal pairs, by type and dimension (a pair can appear in more than one row; primary codes at code level, Step 0 exits kept as codes):
+Off-diagonal pairs, by type and dimension (a pair can appear in more than one row; primary codes at code level; Dimensions 1–3 among pairs screened in at both gradings):
 
 | Primary code that differs | Identical abstract | Changed abstract |
 |---|---|---|
-| Step 0 outcome | 34 | 142 |
-| Dimension 1 (intended use) | 84 | 350 |
-| Dimension 2 (research design) | 94 | 324 |
-| Dimension 3 (evidence strength) | 81 | 247 |
+| Screening (Step 0 outcome) | 34 | 142 |
+| Dimension 1 (intended use) | 50 | 208 |
+| Dimension 2 (research design) | 60 | 182 |
+| Dimension 3 (evidence strength) | 47 | 105 |
 
 Same-year records, sub-project records rolled into their parent, and parent-with-sub-project pairs are not in these counts.
 

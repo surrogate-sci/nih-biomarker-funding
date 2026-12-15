@@ -189,7 +189,33 @@ class TestGrantTable(unittest.TestCase):
         t = br.accounting_table(g, br.grant_period_rows(g, _toy_pool()))
         # 7 records ... 4 counted, in 3 units (3 grants, 0 sub-projects) =
         # 3 grant-periods (3, 0): 2 biomarker research, 1 exit
-        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 3, 0, 3, 3, 0, 2, 0, 1])
+        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 3, 0, 3, 3, 0])
+
+    def test_screening_funnel(self):
+        g = _toy()
+        pool = _toy_pool()
+        tables = {
+            "records": g,
+            "grant_periods": br.grant_period_rows(g, pool),
+            "pool": pool,
+        }
+        f = br.screening_funnel(tables).set_index("stage")
+        first = f.iloc[0]
+        # pool: 11 records in 8 grant-periods (A and E have two records each,
+        # the rolled-in sub-project sits with B); dollars counted exactly
+        self.assertEqual(first.n, 8)
+        self.assertAlmostEqual(first.usd, pool["dollars"].sum())
+        self.assertTrue(first.exact)
+        self.assertEqual(f.iloc[1].n, 3)
+        kept = f.loc[br.FUNNEL_STAGES[br.BIOMARKER]]
+        out = f.loc[br.FUNNEL_STAGES["not_applicable"]]
+        self.assertEqual((kept.n, out.n), (2, 1))
+        self.assertAlmostEqual(f["share"].sum(), 1.0)
+        self.assertAlmostEqual(f["est_n"].iloc[2:].sum(), f["est_n"].iloc[1])
+        self.assertAlmostEqual(f["usd_share"].sum(), 1.0)
+        # dollars: record weight x dollars; app 2 (not_applicable): 4 x 300
+        self.assertAlmostEqual(out.usd, 1200.0)
+        self.assertAlmostEqual(kept.usd, 4 * 100 + 1.5 * 50 + 1.5 * 50)
 
     def test_cost_falls_back_to_sub_project(self):
         g = _toy().set_index("app_id")
@@ -482,24 +508,35 @@ class TestGradingPairs(unittest.TestCase):
         q = self.pair("A", 2010, 2012)  # {diag, monit} vs {diag}
         self.assertEqual(q.jaccard_dim1, 0.5)
 
-    def test_step0_exit_is_the_code_in_every_dimension(self):
-        p = self.pair("B", 2010, 2011)
+    def test_dimensions_are_compared_only_where_both_screened_in(self):
+        p = self.pair("B", 2010, 2011)  # biomarker research, then an exit
+        self.assertFalse(p.both_biomarker)
+        self.assertEqual(p.jaccard_step0, 0.0)  # screening agreement: all pairs
+        for d in ("dim1", "dim2", "dim3"):
+            self.assertTrue(pd.isna(p[f"jaccard_{d}"]))
+        self.assertTrue(self.pair("A", 2010, 2011).both_biomarker)
+        self.assertEqual(len(br.dimension_pairs(self.pairs, "step0")), 4)
         self.assertEqual(
-            (p.dim2_a, p.dim2_b), ("observational_cohort", "not_applicable")
+            sorted(set(br.dimension_pairs(self.pairs, "dim1").core)), ["A"]
         )
-        self.assertEqual(p.dim3_b, "not_applicable")
-        for d in br.PAIR_DIMS:
-            self.assertEqual(p[f"jaccard_{d}"], 0.0)
 
-    def test_agreement_table_has_the_same_n_in_every_dimension(self):
-        t = br.pair_agreement_table(self.pairs, n_boot=50)
-        for kind, n, grants in (("identical", 2, 2), ("changed", 2, 1)):
-            rows = t[t.kind == kind]
-            self.assertEqual(len(rows), len(br.PAIR_DIMS))
-            self.assertEqual(set(rows.pairs), {n})
-            self.assertEqual(set(rows.grants), {grants})
-        j = t.set_index(["dim", "kind"])["jaccard"]
-        self.assertAlmostEqual(j["dim1", "identical"], 0.5)  # A: 1, B: 0
+    def test_agreement_table_gives_each_dimension_its_own_n(self):
+        t = br.pair_agreement_table(self.pairs, n_boot=50).set_index(["dim", "kind"])
+        # Step 0: all 4 pairs; Dimensions 1-3: A's 3 pairs (B's has an exit)
+        self.assertEqual(
+            tuple(t.loc[("step0", "identical"), ["pairs", "grants"]]), (2, 2)
+        )
+        self.assertEqual(
+            tuple(t.loc[("step0", "changed"), ["pairs", "grants"]]), (2, 1)
+        )
+        for d in ("dim1", "dim2", "dim3"):
+            self.assertEqual(
+                tuple(t.loc[(d, "identical"), ["pairs", "grants"]]), (1, 1)
+            )
+            self.assertEqual(tuple(t.loc[(d, "changed"), ["pairs", "grants"]]), (2, 1))
+        j = t["jaccard"]
+        self.assertAlmostEqual(j["step0", "identical"], 0.5)  # A: 1, B: 0
+        self.assertAlmostEqual(j["dim1", "identical"], 1.0)  # A 2010-11 only
         self.assertAlmostEqual(j["dim1", "changed"], 0.5)  # A: 0.5 and 0.5
         self.assertAlmostEqual(j["step0", "changed"], 1.0)
         self.assertAlmostEqual(
@@ -514,32 +551,31 @@ class TestGradingPairs(unittest.TestCase):
         self.assertEqual((r.jaccard_lo, r.jaccard_hi), (r.jaccard, r.jaccard))
 
     def test_paired_counts_keep_the_direction(self):
-        order = ["diagnostic", "monitoring", "not_applicable"]
-        t = br.paired_counts(self.pairs, "dim1", True, order).set_index(
-            ["earlier", "later"]
-        )["n"]
+        order = ["diagnostic", "monitoring"]
+        t = br.paired_counts(self.pairs, "dim1", True, order)
+        t = t.set_index(["earlier", "later"])["n"]
         self.assertEqual(t["diagnostic", "monitoring"], 1)  # A 2010 -> 2011
         self.assertEqual(t["monitoring", "diagnostic"], 0)
-        self.assertEqual(t["diagnostic", "not_applicable"], 1)  # B
-        self.assertEqual(int(t.sum()), 2)
-        ch = br.paired_counts(self.pairs, "dim1", False, order).set_index(
-            ["earlier", "later"]
-        )["n"]
+        self.assertEqual(int(t.sum()), 1)  # B's pair is not screened in twice
+        ch = br.paired_counts(self.pairs, "dim1", False, order)
+        ch = ch.set_index(["earlier", "later"])["n"]
         self.assertEqual(ch["monitoring", "diagnostic"], 1)  # A 2011 -> 2012
         self.assertEqual(ch["diagnostic", "diagnostic"], 1)  # A 2010 -> 2012
+        s0 = br.paired_counts(self.pairs, "step0", True, br.STEP0_ORDER)
+        s0 = s0.set_index(["earlier", "later"])["n"]
+        self.assertEqual(s0[br.BIOMARKER, "not_applicable"], 1)  # B: all pairs
+        self.assertEqual(int(s0.sum()), 2)
         with self.assertRaises(ValueError):
             br.paired_counts(self.pairs, "dim1", True, ["diagnostic"])
 
     def test_paired_counts_collapse_to_families(self):
         groups = {"diagnostic": "use", "monitoring": "use"}
-        t = br.paired_counts(
-            self.pairs, "dim1", False, ["use", "not_applicable"], groups
-        )
+        t = br.paired_counts(self.pairs, "dim1", False, ["use"], groups)
         self.assertEqual(int(t.set_index(["earlier", "later"])["n"]["use", "use"]), 2)
 
     def test_paired_table_draws_counts_totals_and_diagonal(self):
-        order = ["diagnostic", "monitoring", "not_applicable"]
-        t = br.paired_counts(self.pairs, "dim1", True, order)
+        order = br.STEP0_ORDER
+        t = br.paired_counts(self.pairs, "step0", True, order)
         spec = br.paired_table(t, order, "t", "s", RAMP).to_dict()
         self.assertEqual(len(spec["layer"]), 4)
         self.assertEqual(spec["layer"][0]["encoding"]["fill"]["field"], "n")

@@ -504,20 +504,22 @@ def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     marks pairs of a sub-project unit. In every pair ``_a`` is the earlier
     fiscal year and ``_b`` the later one.
 
-    A grading that exits at Step 0 carries its exit code as its code in
-    Dimensions 1-3, so every pair has a code in every dimension. Per
-    dimension d in ``PAIR_DIMS``: ``<d>_a`` and ``<d>_b`` (the primary code;
-    for step0 the outcome) and ``jaccard_<d>`` (Jaccard index of the two
-    code sets: {primary, secondary} for Dimensions 1 and 2, the single code
-    for Step 0 and Dimension 3). ``same_abstract``: the two abstracts are
-    equal after collapsing whitespace.
+    Step 0 (the screen) is compared in every pair. Dimensions 1-3 are
+    compared only where both gradings screened in as biomarker research
+    (``both_biomarker``). Per dimension d in ``PAIR_DIMS``: ``<d>_a`` and
+    ``<d>_b`` (the primary code; for step0 the outcome) and ``jaccard_<d>``
+    (Jaccard index of the two code sets: {primary, secondary} for
+    Dimensions 1 and 2, the single code for Step 0 and Dimension 3; missing
+    for Dimensions 1-3 unless ``both_biomarker``). ``same_abstract``: the
+    two abstracts are equal after collapsing whitespace.
     """
     r = records[records["counted"] & (~records["is_sub"] | records["own_unit"])]
     r = r.copy()
-    exit_code = r["dim1_primary"].where(~r["past_step0"], "")
-    r["dim1"] = r["dim1_primary"]
-    r["dim2"] = r["dim2_primary"].where(r["past_step0"], exit_code)
-    r["dim3"] = r["dim3_code"].where(r["past_step0"], exit_code)
+    r["dim1"], r["dim2"], r["dim3"] = (
+        r["dim1_primary"],
+        r["dim2_primary"],
+        r["dim3_code"],
+    )
     r["set_step0"] = [(x,) for x in r["step0"]]
     r["set_dim1"] = list(zip(r["dim1"], r["dim1_secondary"]))
     r["set_dim2"] = list(zip(r["dim2"], r["dim2_secondary"]))
@@ -525,7 +527,8 @@ def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     dims = list(PAIR_DIMS)
     sets = [f"set_{d}" for d in dims]
     left = r[
-        ["unit_id", "core", "own_unit", "app_id", "fy", "abstract_key", *dims, *sets]
+        ["unit_id", "core", "own_unit", "app_id", "fy", "abstract_key", "past_step0"]
+        + [*dims, *sets]
     ]
     right = left.drop(columns=["core", "own_unit"])
     m = left.merge(right, on="unit_id", suffixes=("_a", "_b"))
@@ -535,12 +538,20 @@ def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     out["same_abstract"] = (m["abstract_key_a"] == m["abstract_key_b"]) & (
         m["abstract_key_a"] != ""
     )
+    out["both_biomarker"] = m["past_step0_a"] & m["past_step0_b"]
     for d in dims:
         out[f"{d}_a"], out[f"{d}_b"] = m[f"{d}_a"], m[f"{d}_b"]
-        out[f"jaccard_{d}"] = [
-            agreement.jaccard(a, b) for a, b in zip(m[f"set_{d}_a"], m[f"set_{d}_b"])
-        ]
+        j = [agreement.jaccard(a, b) for a, b in zip(m[f"set_{d}_a"], m[f"set_{d}_b"])]
+        out[f"jaccard_{d}"] = (
+            j if d == "step0" else np.where(out["both_biomarker"], j, np.nan)
+        )
     return out
+
+
+def dimension_pairs(pairs: pd.DataFrame, dim: str) -> pd.DataFrame:
+    """The pairs one dimension is compared on: all for Step 0 (screening
+    agreement), those screened in at both gradings for Dimensions 1-3."""
+    return pairs if dim == "step0" else pairs[pairs["both_biomarker"]]
 
 
 def pair_agreement_table(
@@ -548,7 +559,9 @@ def pair_agreement_table(
 ) -> pd.DataFrame:
     """Agreement of paired gradings: identical vs changed abstracts.
 
-    pairs: ``grading_pairs`` output. One row per dimension and ``kind``
+    pairs: ``grading_pairs`` output. Each dimension is computed on its own
+    pairs (``dimension_pairs``), so n differs between Step 0 and
+    Dimensions 1-3. One row per dimension and ``kind``
     (identical, changed, difference = changed - identical) with the mean
     Jaccard index (``jaccard``) and Gorodkin's R_K of the primary codes
     (``mcc``, from the earlier-by-later table), each with ``_lo``/``_hi``
@@ -558,12 +571,14 @@ def pair_agreement_table(
     their difference), ``pairs``, ``grants`` and ``units``.
     ``mcc_undefined`` is the share of replicates without a defined R_K.
     """
-    cores = pd.Categorical(pairs["core"])
-    g, n_g = cores.codes, len(cores.categories)
-    kinds = {"identical": pairs["same_abstract"].to_numpy()}
-    kinds["changed"] = ~kinds["identical"]
+    all_pairs = pairs
     rows = []
     for d, name in PAIR_DIMS.items():
+        pairs = dimension_pairs(all_pairs, d)
+        cores = pd.Categorical(pairs["core"])
+        g, n_g = cores.codes, len(cores.categories)
+        kinds = {"identical": pairs["same_abstract"].to_numpy()}
+        kinds["changed"] = ~kinds["identical"]
         cats = pd.Categorical(pd.concat([pairs[f"{d}_a"], pairs[f"{d}_b"]])).categories
         k = len(cats)
         a = pd.Categorical(pairs[f"{d}_a"], categories=cats).codes.astype(int)
@@ -628,11 +643,13 @@ def paired_counts(
 
     Rows are the grade in the earlier fiscal year, columns the grade in the
     later one (not symmetrised). pairs: ``grading_pairs`` output, restricted
-    here to identical-abstract or changed-abstract pairs. ``groups`` maps
+    here to the dimension's pairs (``dimension_pairs``) with an identical or
+    a changed abstract. ``groups`` maps
     codes to families when the table is to be collapsed. Returns every
     (earlier, later) combination of ``order`` with ``n`` (pairs).
     """
-    p = pairs[pairs["same_abstract"] == identical]
+    p = dimension_pairs(pairs, dim)
+    p = p[p["same_abstract"] == identical]
     a, b = p[f"{dim}_a"], p[f"{dim}_b"]
     if groups:
         a, b = a.map(groups).fillna(a), b.map(groups).fillna(b)
@@ -769,8 +786,7 @@ def accounting_table(records: pd.DataFrame, units: pd.DataFrame) -> pd.DataFrame
 
     records: ``assemble_grants``. units: ``grant_period_rows``. A unit is a
     grant or an own-unit sub-project of a multi-component grant. The Step 0
-    rows count grant-periods; one whose records carry different outcomes is
-    split equally among them, so the counts are rounded.
+    outcomes are in ``screening_funnel``.
     """
     has = records["has_abstract"]
     valid = has & (records["status"] == "valid")
@@ -791,10 +807,66 @@ def accounting_table(records: pd.DataFrame, units: pd.DataFrame) -> pd.DataFrame
         ("of which grants", units.loc[~sub, "unit"].nunique()),
         ("of which sub-projects", units.loc[sub, "unit"].nunique()),
     ]
-    for s in STEP0_ORDER:
-        n = units.loc[units["step0"] == s, "frac"].sum()
-        rows.append((f"Step 0: {LABELS[s]}", int(round(n))))
     return pd.DataFrame(rows, columns=["", "count"])
+
+
+FUNNEL_STAGES = {
+    BIOMARKER: "Kept by the screen: biomarker research",
+    "disease_non_biomarker": "Screened out: disease research without a biomarker component",
+    "not_applicable": "Screened out: infrastructure or support",
+}
+
+
+def screening_funnel(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Section 1: the keyword-matched pool, then what Step 0 keeps and drops.
+
+    tables: ``build_tables`` output. Rows:
+
+    - the pool (every keyword-matched record of the dataset): its
+      grant-periods and dollars, counted exactly (``exact`` True);
+    - the graded sample: its grant-periods (raw n) and the dollars they
+      stand for (sum of record weight x dollars);
+    - one row per Step 0 outcome: grant-periods in the sample (``n``; one
+      whose records carry different outcomes is split equally, so rounded),
+      the pool grant-periods they stand for (``est_n``, sum of weights),
+      weighted share of grant-periods (``share``), estimated dollars
+      (``usd``) and their share of the estimated dollars (``usd_share``).
+    """
+    R, U, pool = tables["records"], tables["grant_periods"], tables["pool"]
+    start = int(R["fy"].min())
+    periods = [period_label(fy, start) for fy in pool["fy"]]
+    pool_units = (pool["unit_id"].astype(str) + " | " + pd.Series(periods)).nunique()
+    C = R[R["counted"]]
+    usd_c = C["weight"] * C["dollars"].fillna(0)
+    rows = [
+        {
+            "stage": "Keyword-matched pool (every record in the dataset)",
+            "n": int(pool_units),
+            "usd": float(pool["dollars"].fillna(0).sum()),
+            "exact": True,
+        },
+        {
+            "stage": "Graded sample (what the estimates below rest on)",
+            "n": int(U["unit"].nunique()),
+            "est_n": float(U["weight"].sum()),
+            "usd": float(usd_c.sum()),
+            "exact": False,
+        },
+    ]
+    for code, stage in FUNNEL_STAGES.items():
+        u = U[U["step0"] == code]
+        rows.append(
+            {
+                "stage": stage,
+                "n": int(round(u["frac"].sum())),
+                "est_n": float(u["weight"].sum()),
+                "share": float(u["weight"].sum() / U["weight"].sum()),
+                "usd": float(usd_c[C["step0"] == code].sum()),
+                "usd_share": float(usd_c[C["step0"] == code].sum() / usd_c.sum()),
+                "exact": False,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -1427,19 +1499,27 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
 
     pairs: ``grading_pairs`` output. One table per dimension and pair type
     (identical abstract, changed abstract), as {id, chart, notes}. The
-    Dimension 1 tables are collapsed to families (Step 0 exits kept).
+    Step 0 tables (screening) hold every pair; the Dimension 1 tables hold
+    the pairs screened in at both gradings, collapsed to families.
     """
     exits = [c for c in LABELS if c in gr.NULL_DIM23]
     use = dim1_use_codes(order)
     fam = code_families(use)
     specs = [
-        ("step0", "Step 0 outcome", [BIOMARKER, *exits], None, (150, 34), 0),
+        (
+            "step0",
+            "Screening (Step 0) outcome",
+            [BIOMARKER, *exits],
+            None,
+            (150, 34),
+            0,
+        ),
         (
             "dim1",
             "Dimension 1 primary code, grouped into families",
-            [*family_order(use, fam), *exits],
+            family_order(use, fam),
             fam,
-            (34, 26),
+            (38, 26),
             -90,
         ),
     ]
@@ -1452,7 +1532,8 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
                 t,
                 codes,
                 f"{what}: pairs of gradings with {'an identical' if identical else 'a changed'} abstract",
-                f"{int(t['n'].sum()):,} pairs of gradings of the same grant or sub-project in two fiscal years. Each cell is a "
+                f"{int(t['n'].sum()):,} pairs of gradings of the same grant or sub-project in two fiscal years"
+                f"{'' if dim == 'step0' else ', both screened in as biomarker research'}. Each cell is a "
                 "number of pairs; outlined cells are pairs with the same grade in both years. Darker = more pairs.",
                 ramp,
                 col_labels={} if angle else wrap,
@@ -1920,9 +2001,9 @@ def build_figures(
                 "not_applicable": ramp[0],
             },
             {BIOMARKER},
-            f"{pct(share_of(t, 'step0', BIOMARKER))} of keyword-matched grant-periods are graded as biomarker research, "
+            f"The screen keeps {pct(share_of(t, 'step0', BIOMARKER))} of keyword-matched grant-periods as biomarker research, "
             f"from {pct(lo['share'])} at {lo['institute']} to {pct(hi['share'])} at {hi['institute']}",
-            f"Step 0 outcome of each institute's graded grant-periods. {base_c}",
+            f"Outcome of the screening step (Step 0) for each institute's graded grant-periods. {base_c}",
         ),
         f"Each bar is one institute's graded grant-periods and sums to 100%. {hover}",
     )
@@ -1945,9 +2026,9 @@ def build_figures(
             "institute",
             [POOLED, *inst],
             periods,
-            f"The biomarker-research share of keyword-matched grant-periods went from {pct(a0)} in {_years(pa)} "
+            f"The share of keyword-matched grant-periods the screen keeps went from {pct(a0)} in {_years(pa)} "
             f"to {pct(a1)} in {_years(p1)}",
-            f"Share of graded grant-periods that are graded as biomarker research, by {BIN_YEARS}-fiscal-year period. "
+            f"Share of graded grant-periods that the screening step (Step 0) keeps as biomarker research, by {BIN_YEARS}-fiscal-year period. "
             f"Blue line: the institute. Thin grey line: all {k} institutes, for comparison. All panels share the same axes.",
             core_color,
             panel_labels=row_full,
@@ -2207,9 +2288,7 @@ def build_figures(
     )
 
     # 13. Clinical vs Research -------------------------------------------------
-    s0 = share_table(C, "step0", STEP0_ORDER, by="category", by_order=cats)
     panels = [
-        ("Step 0 outcome (share of graded grant-periods)", s0, "step0", STEP0_ORDER),
         (
             "Intended biomarker use (share of biomarker-research grant-periods)",
             share_table(P, "dim1_family", f1, by="category", by_order=cats),
@@ -2229,7 +2308,12 @@ def build_figures(
             d3,
         ),
     ]
-    sb = s0[s0["step0"] == BIOMARKER].set_index("category")["share"]
+    gaps = []
+    for _, t, code, _ in panels:
+        w = t.pivot(index=code, columns="category", values="share")
+        d = (w[cats[0]] - w[cats[1]]).abs()
+        gaps.append((float(d.max()), d.idxmax(), w.loc[d.idxmax()]))
+    _, top, sb = max(gaps, key=lambda x: x[0])
     add(
         "clinical_vs_research",
         "category",
@@ -2237,9 +2321,10 @@ def build_figures(
             panels,
             "category",
             category_colors,
-            f"{pct(sb[cats[0]])} of grant-periods in the {cats[0]} category and {pct(sb[cats[1]])} of grant-periods in the "
-            f"{cats[1]} category are graded as biomarker research",
-            f"Shares within each grant category, all {k} institutes, {span}. All four panels share one scale.",
+            f"The largest difference between {cats[0]} and {cats[1]} biomarker research: “{_short(top)}”, "
+            f"{pct(sb[cats[0]])} of {cats[0]} and {pct(sb[cats[1]])} of {cats[1]} grant-periods",
+            f"Shares of biomarker-research grant-periods within each grant category, all {k} institutes, {span}. "
+            "All three panels share one scale.",
         ),
         f"{unit_g} Weighted shares. Within a panel each colour sums to 100%. {d3_note} {hover}",
     )
