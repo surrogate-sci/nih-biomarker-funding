@@ -1452,7 +1452,7 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
                 t,
                 codes,
                 f"{what}: pairs of gradings with {'an identical' if identical else 'a changed'} abstract",
-                f"{int(t['n'].sum()):,} pairs of gradings of the same grant in two fiscal years. Each cell is a "
+                f"{int(t['n'].sum()):,} pairs of gradings of the same grant or sub-project in two fiscal years. Each cell is a "
                 "number of pairs; outlined cells are pairs with the same grade in both years. Darker = more pairs.",
                 ramp,
                 col_labels={} if angle else wrap,
