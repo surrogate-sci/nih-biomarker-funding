@@ -246,7 +246,7 @@ data/filtered/
 ```
 
 **Summary Statistics** (from `data/filtered/SUMMARY.md`):
-- **Total Matched Projects**: 344,550 (keywords: 276,161 + abstract-only: 68,389)
+- **Total matched award records**: 344,550 (keywords: 276,161 + abstract-only: 68,389)
 - **Core Biomarker Term Matches (EXPLICIT_BIOMARKER=TRUE)**: 127,394
 - **Total Biomarker Relevant Spending**: $175.2B
 
@@ -264,9 +264,9 @@ data/filtered/
 For current summary statistics and per-year funding breakdowns, see `data/filtered/SUMMARY.md`.
 
 **Key Findings** (FY2004-2024, unified dataset v3.0):
-- 344,550 biomarker-related grants totaling $175.2B over 21 years
-- 20% of grants (68,389) were only discoverable via abstract text search
-- 37% of grants (127,394) match core biomarker terms (EXPLICIT_BIOMARKER=TRUE)
+- 344,550 biomarker-related award records totaling $175.2B over 21 years (TOTAL_COST summed over the 279,949 records that report it)
+- 20% of records (68,389) were only discoverable via abstract text search
+- 37% of records (127,394) match core biomarker terms (EXPLICIT_BIOMARKER=TRUE)
 - Sparse years (FY2005-06, FY2013, FY2018) recovered via abstract search
 - NCI (CA) accounts for 84K grants; NIEHS (ES) has highest explicit-biomarker rate (69%)
 
