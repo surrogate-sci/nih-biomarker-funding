@@ -130,6 +130,7 @@ def load_api_texts(
     cached = json.loads(cache.read_text()) if cache.exists() else {}
     missing = [a for a in ids if a not in cached]
     if missing:
+        cache.parent.mkdir(parents=True, exist_ok=True)
         print(f"fetching {len(missing)} abstracts from the API", file=sys.stderr)
         for group in fetch(missing, batch_size=batch_size):
             cached.update(group)

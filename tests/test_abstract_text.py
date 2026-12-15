@@ -242,9 +242,10 @@ class TestCompareScript(unittest.TestCase):
         self.assertEqual(out["coverage"], "bulk_unusable_api_usable")
 
     def test_cache_written_after_each_batch(self):
-        cache = self.tmp / "api.json"
+        cache = self.tmp / "derived" / "abstract-recovery" / "api.json"
 
         def failing_fetch(ids, batch_size):
+            self.assertTrue(cache.parent.is_dir())
             yield {"1": "a", "2": None}
             raise reporter_api.NonRetryableError("HTTP 400")
 
