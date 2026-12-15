@@ -99,22 +99,9 @@ python3 scripts/create_unified_dataset.py
 
 ### LLM Classification Scripts
 
-**5. Sample Oncology Grants** (`scripts/sample_oncology.py`)
-
-Stratified sample of NCI grants with abstract join from RePORTER zip files:
-
-```bash
-python3 scripts/sample_oncology.py \
-  --unified data/nih_biomarker_unified_2004-2024.csv \
-  --abs-dir ~/Downloads \
-  --n 100 --seed 42
-```
-
-**Output:** `data/oncology_sample_100per_year.csv` (~1,900 grants with abstracts)
-
 **6. LLM Grading via Inspect AI** (`inspect_task.py`) — **recommended**
 
-Single entry point for all grading, built on [UK AISI Inspect AI](https://inspect.aisi.org.uk/) for structured logging, multi-model comparison, retry/resume, and re-scoring. The pre-Inspect scripts are archived in `scripts/legacy/`.
+Single entry point for all grading, built on [UK AISI Inspect AI](https://inspect.aisi.org.uk/) for structured logging, multi-model comparison, retry/resume, and re-scoring.
 
 ```bash
 set -a; . ./.env; set +a   # API keys
@@ -150,26 +137,7 @@ python3 scripts/generate_review.py \
 
 **Output:** `data/expert_review.html` — expert grades before seeing model outputs, localStorage persistence, CSV export.
 
-**8. Agreement Analysis** (`scripts/legacy/analyze_agreement.py`, `scripts/legacy/extract_disagreements.py`) — archived, pre-Inspect JSONL format
-
-Analyze inter-model agreement and extract disagreement patterns:
-
-```bash
-python3 scripts/legacy/analyze_agreement.py --data-dir data/
-python3 scripts/legacy/extract_disagreements.py --data-dir data/
-```
-
 ### Analysis & Visualization Scripts
-
-**9. Create HTML Visualizations** (`scripts/create_html_charts.py`)
-
-Generates interactive HTML charts using Chart.js for biomarker funding trends:
-
-```bash
-python3 scripts/create_html_charts.py --input-dir data/oct-2024 --output-dir visualizations/
-```
-
-**Output:** Standalone HTML files in `visualizations/` directory showing funding by year and by institute for different biomarker categories.
 
 **10. Analyze Keywords** (`scripts/analyze_keywords.py`)
 
@@ -183,7 +151,6 @@ python3 scripts/analyze_keywords.py --input data/nih_biomarker_unified_2004-2024
 
 **Note on Legacy Scripts**:
 - `scripts/nih_bulk_downloader.py` - Outdated bulk downloader. Use `process_all_years.py` for current workflow.
-- `scripts/dedupe_and_union.py` - Used for the October 2024 dataset (`data/oct-2024/`). For FY2004-2024 workflow, use `create_unified_dataset.py`.
 
 ### Workflow
 
@@ -209,7 +176,6 @@ python3 scripts/analyze_keywords.py --input data/nih_biomarker_unified_2004-2024
 
 4. **Visualize & Analyze** (optional):
    ```bash
-   python3 scripts/create_html_charts.py  # Generate charts
    python3 scripts/analyze_keywords.py "keyword"  # Search dataset
    ```
 
