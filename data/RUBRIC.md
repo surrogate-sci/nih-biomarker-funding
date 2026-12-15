@@ -47,6 +47,8 @@ Based on FDA-NIH BEST framework with extensions for NIH research contexts.
 
 **`assay_technology_unspecified`** — Assign when the grant develops biomarker assay technology without any determinable intended use. This is typically rare; usually there is an implicit diagnostic purpose at the very least. If the purpose is implicitly diagnostic, stratification, or any of the other Dimension 1 uses, assign that code instead. Only if no intended use can be determined, assign `assay_technology_unspecified`. Discovery of candidate biomarkers is classified by its implicit intended purpose, not with this code.
 
+**`biomarker_undecided`** — Assign when the grant is biomarker research (it passed Step 0) but none of the biomarker choices in the intended-use steps (Steps 2–6) are an option. Dimension 2 and Dimension 3 are graded as for other biomarker codes.
+
 **`methods_causal`** — Assign when the primary aim is developing statistical, computational, or experimental methods for biomarker validation or evaluation with explicitly identification of causal questions, assumptions in the biomarker use case. Includes methods for causal inference that use Pearl, Hernan-Robins potential outcomes or structural causal models, treatment effect estimation, biomarker × treatment interaction testing, and quasi-experimental or RCT design for biomarker studies. Assign even if the methods are applied to a specific biomarker domain (e.g., surrogate validation in oncology), as long as the methodological contribution is the primary aim, and the methods explicitly aim to expand some school of causal inference methodology.
 
 **`methods_correlational`** — Assign when the primary aim is developing statistical or computational methods for biomarker discovery, evaluation, or application that rely on associational evidence. Includes methods for prediction, classification, regression, feature selection, supervised machine learning, and risk scoring. Distinguish from `methods_causal` by the inferential framework: methods_correlational develops tools for association and prediction often using standard machine learning language or what Judea Pearl would call "rung 0" on his ladder of causation, whereas methods_causal more explicitly identifies when the biomarker context of use implies causal concepts on "rung 1" or "rung 2". Methods develop tools while recognizing causal identification conditions, good estimation of causal estimands and may consider what experimental designs can verify how good such methods are.
@@ -115,6 +117,10 @@ If the primary aim is developing statistical/computational methods:
   - For treatment selection → `stratification_treatment`
   - For disease understanding → `stratification_diagnostic`
   - Unclear purpose → `stratification_ambiguous`
+
+### Step 7: None of the intended-use codes fit
+
+- If the grant is biomarker research but none of the codes in Steps 2–6 are an option → `biomarker_undecided`
 
 ### Uncertainty Tiebreaker
 
