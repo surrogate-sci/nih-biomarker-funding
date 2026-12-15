@@ -1,7 +1,12 @@
-"""Tests for scripts.build_corpus and scripts.subproject_links (no network,
-no data/, no ~/Downloads)."""
+"""Corpus tests using local fixtures and the tracked #58 recovery checks."""
 
+import hashlib
+import tempfile
 import unittest
+import zipfile
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -160,8 +165,6 @@ class TestRecoveryChecks(unittest.TestCase):
             self.assertEqual(sum(bool(h) for h in checks.values()), recovered)
 
     def test_recovery_match_requires_exact_text_and_source(self):
-        import hashlib
-
         expected = hashlib.sha256(API.encode()).hexdigest()
         row = {"ABSTRACT_TEXT": API, "ABSTRACT_SOURCE": "reporter_api"}
         self.assertTrue(bc.matches_recovery(row, expected))
@@ -245,6 +248,37 @@ def regression_scope():
 
 
 class TestUnitsAfterRecovery(unittest.TestCase):
+    def test_fresh_recovery_through_screen_selection(self):
+        scope, links, recovered = regression_scope()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / bc.UNIFIED).parent.mkdir()
+            pd.DataFrame(scope).to_csv(root / bc.UNIFIED, index=False)
+            projects = pd.DataFrame(scope)[["APPLICATION_ID", "CORE_PROJECT_NUM"]]
+            projects["SUBPROJECT_ID"] = links["subproject_id"]
+            projects["AWARD_NOTICE_DATE"] = ["", "2023-09-15", "", "2023-05-01", ""]
+            projects.to_csv(root / "RePORTER_PRJ_C_FY2023.csv", index=False)
+            with zipfile.ZipFile(root / "RePORTER_PRJABS_C_FY2023.zip", "w") as z:
+                z.writestr(
+                    "abs.csv",
+                    f"APPLICATION_ID,ABSTRACT_TEXT\n10696069,{PARENT_TEXT}\n"
+                    f"10696075,{PARENT_TEXT}\n",
+                )
+
+            def fetch(ids, batch_size):
+                self.assertCountEqual(ids, recovered)
+                yield recovered
+
+            loader = partial(bc.load_api_texts, fetch=fetch)
+            with patch.object(bc, "load_api_texts", loader):
+                bc.cmd_recover(root, root, batch_size=500)
+            _, _, _, cache, corpus, _ = bc.build_rows(root, root)
+            self.assertEqual(cache, recovered)
+            self.assertEqual({r["SCREEN_UNIT_ID"] for r in corpus}, {"U2CCA271894"})
+            selected = [r for r in corpus if r["SCREEN_ABSTRACT"] == "True"]
+            self.assertEqual([r["APPLICATION_ID"] for r in selected], ["11097584"])
+            self.assertEqual(selected[0]["ABSTRACT_SOURCE"], "reporter_api")
+
     def test_guard_detects_whitespace_equivalent_parent_after_recovery(self):
         scope, links, recovered = regression_scope()
         for override, ok, n_bad in [(None, False, 2), (recovered, True, 0)]:

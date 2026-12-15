@@ -4,7 +4,7 @@
 
 **Scope.** In: the records in `data/nih_biomarker_unified_2004-2024.csv` from the 12 pilot institutes plus NIEHS (AG, AI, AR, CA, DA, DK, EB, ES, GM, HD, HL, MH, NS), FY2004–2024, after the P30 rule used by `scripts/sample_grants.py` (P30 kept only when `NIH_SPENDING_CATS` contains "clinical"): 278,964 award-year records in 76,283 grants (core projects), plus the sub-projects that are their own units; recovery of unusable bulk abstracts from the RePORTER API; a Step 0-only screen with Luna through a sealed pi harness. Out: grading Dimensions 1–3 (a later run on the screened-in grants), changes to RUBRIC.md, embeddings.
 
-Decisions made by Manjari (2026-12-15): the 12 pilot institutes plus NIEHS, after the P30 rule (changed from all institutes on 2026-12-15); Step 0 screens each unit (a grant, or a sub-project with its own abstract) once, using its most recent usable abstract: 87,277 screens. Grading of Dimensions 1–3 later happens at the unique-abstract level (each distinct abstract within a unit); the prompt is RUBRIC.md's Step 0 text verbatim; the full corpus is screened in stages, not all at once. The grader is `openai/gpt-6-luna` called directly through a sealed pi harness, not Codex/Astra. If Luna fails the Step 6 controls, the fallbacks are Claude Haiku or open models through Featherless AI.
+Decisions made by Manjari (2026-12-15): the 12 pilot institutes plus NIEHS, after the P30 rule (changed from all institutes on 2026-12-15); Step 0 screens each unit (a grant, or a sub-project with its own abstract) once, using its most recent usable abstract when available. Grading of Dimensions 1–3 later happens at the unique-abstract level (each distinct abstract within a unit); the prompt is RUBRIC.md's Step 0 text verbatim; the full corpus is screened in stages, not all at once. The grader is `openai/gpt-6-luna` called directly through a sealed pi harness, not Codex/Astra. If Luna fails the Step 6 controls, the fallbacks are Claude Haiku or open models through Featherless AI.
 
 ## Context
 
@@ -17,28 +17,36 @@ Decisions made by Manjari (2026-12-15): the 12 pilot institutes plus NIEHS, afte
 ## Steps
 
 ### Step 1: Inventory the inputs
-**What:** Check that every FY2004–2024 `RePORTER_PRJ_C` and `RePORTER_PRJABS_C` file is present in `~/Downloads`; count records per FY × institute; run `recover_abstracts.py --count-only` on the unified file to count unusable bulk abstracts per FY by reason (missing, empty, placeholder, title-only).
-**Output:** A count table in this plan; no API calls yet.
-**Domain check:** none.
+
+Run `bash scripts/download-dataset.sh` to obtain the v3.1 unified and pilot CSVs. Place the annual `RePORTER_PRJ_C_FY*.csv` and `RePORTER_PRJABS_C_FY*.zip` files for FY2004–2024 in `~/Downloads` or pass their directory with `--abs-dir` to each command. Run the following commands in order from the repository root. For data in another checkout, add `--root <checkout>`.
+
+```bash
+python scripts/build_corpus.py inventory
+python scripts/build_corpus.py recover
+python scripts/build_corpus.py build
+```
+
+Inventory reports file availability, records by year and institute, and reasons for unusable bulk abstracts in `data/derived/full-corpus/inventory.md`. Unit counts at this stage use bulk text alone.
 
 ### Step 2: Recover abstracts from the RePORTER API
-**What:** Run `recover_abstracts.py` on the unified file for every unusable record. One request per second and at most 500 IDs per request (NIH's limits); the cache is written after every batch, so an interrupted run resumes.
-**Output:** `data/derived/` recovery CSV and per-FY summary; updated API cache.
-**Domain check:** none.
+
+Recovery queries only in-scope records with unusable bulk text, at most 500 IDs per request and one request per second. It saves each batch in `data/derived/abstract-recovery/reporter_api_cache.json` so a rerun resumes. The recovery CSV and summary go in `data/derived/full-corpus/`.
 
 ### Step 3: Build the corpus file
-**What:** One row per award-year record: every unified column, plus `SUBPROJECT_ID` and the parent link (from `load_subproject_links` on the report branch), `ABSTRACT_TEXT`, `ABSTRACT_SOURCE` (`exporter_bulk`, `reporter_api` or `none`), `ABSTRACT_USABLE` and the unusable reason, `ABSTRACT_HASH` (hash of the normalised text), and `SCREEN_UNIT_ID` (core project, or core project + sub-project ID for a sub-project with its own abstract). A repo script with tests, not a notebook.
-**Output:** `data/nih_biomarker_corpus_2004-2024.csv` (gitignored) and a build summary.
-**Domain check:** none.
+
+The build keeps one row per in-scope award-year record and all unified columns in `data/nih_biomarker_corpus_2004-2024.csv`. It records the abstract source, usability, reason, normalized hash, sub-project ID, parent links, screening unit and award notice date. The build compares sub-projects with parents after substituting recovered text, using the same whitespace comparison as the bulk inventory.
+
+The December 15 rebuild contains 278,964 records across 87,275 units. Of these, 252 lack usable text in every year. The build marks one record with `SCREEN_ABSTRACT=True` for each of the 87,023 screenable units. It selects the latest fiscal year with usable text, then the latest award notice date in that year. Known dates outrank blank dates. The highest numeric application ID resolves equal or entirely missing dates. Of 775 units with distinct abstracts in that year, the date resolved 741, and the application ID resolved the remaining 34.
 
 ### Step 4: Tests and controls for the corpus
 Each is a unit test or a check the build script runs and fails on:
-- **Completeness:** every `APPLICATION_ID` in the unified file appears exactly once; no rows added.
+- **Completeness:** every in-scope `APPLICATION_ID` in the unified file appears exactly once; no rows added.
 - **Precedence:** a usable bulk abstract is never replaced by API text; API text is used only where bulk is unusable, and `ABSTRACT_SOURCE` says which.
-- **Reproduction:** for the 20,644 pilot-sample records, the corpus abstract equals the pilot CSV's `ABSTRACT_TEXT` wherever that was usable, and the API text from #58 wherever it was recovered.
+- **Reproduction:** for the 20,644 pilot-sample records, the corpus abstract equals the pilot CSV's `ABSTRACT_TEXT` wherever that was usable, and the API text from #58 wherever it was recovered. The tracked file `data/pr58_recovery_checks.csv` contains one row per sample and application ID from the December 10 pilot, NCI and NIEHS recovery CSVs. Each digest is SHA-256 of the exact UTF-8 `api_text` field when `api_usable=1`, otherwise blank. These comparisons require no local copy of the historical CSVs.
 - **Usability rule:** `ABSTRACT_USABLE` uses the same function as `inspect_task.record_to_sample`, tested on the four unusable reasons.
 - **Reconciliation table** per FY × institute: records, usable from bulk, recovered from API, still unusable. Totals must add up.
-- **Distinct-abstract count:** number of `(SCREEN_UNIT_ID, ABSTRACT_HASH)` pairs, which is the number of screening calls.
+- **Screening count** — exactly one flagged record per screenable unit and none for units without usable text.
+- **Distinct abstracts** — the rebuild has 122,311 distinct usable `(SCREEN_UNIT_ID, ABSTRACT_HASH)` pairs before screening. Only pairs from included units proceed to Dimensions 1–3.
 - **Spot check:** 50 records with recovered API text, read side by side with the bulk record's title, by a person.
 
 ### Step 5: Step 0 screening prompt and task
@@ -68,8 +76,8 @@ The scorer validates the reply against the three Step 0 outcomes. The thinking l
 **Decide (user):** before Step 7, the control sizes (1,000 and 500), Luna's thinking level, and the agreement level that is acceptable.
 
 ### Step 7: Estimate and run the full screen, in stages
-**What:** Estimate the calls (one per unit, 87,277 in total) for each stage, measured from the smoke test. Run in stages (for example by fiscal year or institute), so any stage can be re-run alone. Get approval before launching each stage. Append a row per stage to the local run log.
-**Output:** Step 0 outcome for every unit, applied to all of that unit's award-year records.
+**What:** Estimate the calls (one per screenable unit, 87,023 in the December 15 rebuild) for each stage, measured from the smoke test. Run in stages (for example by fiscal year or institute), so any stage can be re-run alone. Get approval before launching each stage. Append a row per stage to the local run log.
+**Output:** Step 0 outcome for every screenable unit, applied to all of that unit's award-year records.
 
 ### Step 8: Release
 **What:** Add the Step 0 outcome to the corpus; new minor dataset release (v3.2), leaving the existing release assets untouched. Upload only with Manjari's approval.
