@@ -1,0 +1,4 @@
+{"type": "thread.started", "thread_id": "t-a1"}
+{"type": "turn.started"}
+{"type": "item.completed", "item": {"id": "i0", "type": "agent_message", "text": "{\"biomarker_use\": {\"primary\": \"diagnostic\", \"secondary\": null, \"confidence\": \"high\"}, \"research_design\": {\"primary\": \"observational_prospective\", \"secondary\": null, \"confidence\": \"high\"}, \"evidence_strength\": {\"code\": \"correlational\", \"confidence\": \"medium\"}, \"key_phrases\": [\"Alpha study.\"], \"reasoning\": \"Fake reasoning.\"}"}}
+{"type": "turn.completed", "usage": {"input_tokens": 1000, "cached_input_tokens": 400, "cache_write_input_tokens": 0, "output_tokens": 50, "reasoning_output_tokens": 20}}
