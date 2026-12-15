@@ -29,8 +29,10 @@ Corpus columns: every unified column (values as read), then
       core project and FY without a SUBPROJECT_ID, ";"-joined)
   IS_SUBPROJECT, SUBPROJECT_RELATION, OWN_UNIT, SCREEN_UNIT_ID
       (subproject_links.pool_records: the core project, or
-      "core / SUBPROJECT_ID" for a sub-project record whose bulk abstract is
-      not the same as its parent award-year's)
+      "core / SUBPROJECT_ID" for a sub-project record whose abstract is not
+      the same as its parent award-year's). Units are formed after API
+      recovery: a record whose abstract was recovered is compared by its
+      recovered text (apply_recovered); every other record by its bulk text.
   ABSTRACT_TEXT      usable bulk text as read from RePORTER_PRJABS_C_FY*.zip;
                      else usable RePORTER API text (NUL bytes removed); else
                      the bulk text as read (possibly blank or a placeholder)
@@ -41,6 +43,20 @@ Corpus columns: every unified column (values as read), then
                      the bulk verdict and, where bulk was unusable, the API's
   ABSTRACT_HASH      sha256 of scripts.abstract_text.normalize(ABSTRACT_TEXT);
                      blank when the abstract is unusable
+  AWARD_NOTICE_DATE  from RePORTER_PRJ_C_FY*.csv, as YYYY-MM-DD; blank when
+                     the bulk file has none
+  SCREEN_ABSTRACT    True on the one record per unit whose abstract Step 0
+                     screens (screen_records): the unit's latest fiscal year
+                     with a usable abstract; within that year, the latest
+                     award record: latest AWARD_NOTICE_DATE (a blank date ranks
+                     below any date), then highest APPLICATION_ID (as an
+                     integer). False elsewhere; units with no usable abstract
+                     have no screen record.
+
+Inputs: run bash scripts/download-dataset.sh in the checkout used as --root
+for the unified and pilot CSVs. Supply annual project CSVs and abstract zips
+via --abs-dir (default ~/Downloads). Historical recovery checks ship with
+this script in data/pr58_recovery_checks.csv.
 
 Usage (from a checkout or worktree, data under --root):
     python scripts/build_corpus.py inventory --root <checkout>
@@ -56,6 +72,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -77,6 +94,7 @@ from scripts.recover_abstracts import _table, recovery_row, recovery_summary
 from scripts.reporter_api import normalize_int
 from scripts.sample_grants import load_grants
 from scripts.subproject_links import (
+    abstract_key,
     load_subproject_links,
     pool_records,
     subproject_relations,
@@ -89,11 +107,7 @@ CORPUS = "data/nih_biomarker_corpus_2004-2024.csv"
 PILOT = "data/pilot_sample_12IC_tiered_seed42.csv"
 RECOVERY_DIR = "data/derived/abstract-recovery"
 CACHE = f"{RECOVERY_DIR}/reporter_api_cache.json"
-PR58_RECOVERY = {
-    "pilot": "pilot_sample_12IC_tiered_seed42_api_recovery.csv",
-    "nci": "nci_sample_v31_seed42_api_recovery.csv",
-    "niehs": "niehs_biomarker_FY2004-2024_with_abstracts_api_recovery.csv",
-}
+PR58_CHECKS = Path(__file__).resolve().parents[1] / "data/pr58_recovery_checks.csv"
 OUT_DIR = "data/derived/full-corpus"
 RECOVERY_STEM = "corpus_13IC"
 SOURCES = ("exporter_bulk", "reporter_api", "none")
@@ -102,6 +116,7 @@ ADDED = (
     "SUBPROJECT_RELATION", "OWN_UNIT", "SCREEN_UNIT_ID", "ABSTRACT_TEXT",
     "ABSTRACT_SOURCE", "ABSTRACT_USABLE", "ABSTRACT_UNUSABLE_REASON",
     "BULK_UNUSABLE_REASON", "API_STATE", "API_UNUSABLE_REASON", "ABSTRACT_HASH",
+    "AWARD_NOTICE_DATE", "SCREEN_ABSTRACT",
 )  # fmt: skip
 SPOT_N, SPOT_SEED = 50, 42
 
@@ -191,8 +206,91 @@ def reconciliation_ok(table: pd.DataFrame, n_records: int) -> tuple[bool, str]:
 
 
 def distinct_pairs(rows: list[dict]) -> int:
-    """(SCREEN_UNIT_ID, ABSTRACT_HASH) pairs over usable records: screening calls."""
+    """(SCREEN_UNIT_ID, ABSTRACT_HASH) pairs over usable records.
+
+    The number of distinct abstracts within units: what Dimensions 1-3 grade
+    later. Not the Step 0 count, which is one per screenable unit
+    (screen_records)."""
     return len({(r["SCREEN_UNIT_ID"], r["ABSTRACT_HASH"]) for r in rows if r["ABSTRACT_USABLE"] == "True"})  # fmt: skip
+
+
+def recovered_texts(rows: list[dict]) -> dict[str, str]:
+    """APPLICATION_ID -> text for the records whose abstract came from the API."""
+    return {
+        r["APPLICATION_ID"]: r["ABSTRACT_TEXT"]
+        for r in rows
+        if r["ABSTRACT_SOURCE"] == "reporter_api"
+    }
+
+
+def apply_recovered(links: pd.DataFrame, texts: dict[str, str]) -> pd.DataFrame:
+    """A copy of links whose abstract_key is the recovered text's, where recovered."""
+    out = links.copy()
+    hit = out["app_id"].astype(str).isin(texts)
+    rec = out.loc[hit, "app_id"].astype(str).map(texts)
+    out.loc[hit, "abstract_key"] = abstract_key(rec).to_numpy()
+    return out
+
+
+_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2})?")
+
+
+def award_date(raw) -> str:
+    """AWARD_NOTICE_DATE as YYYY-MM-DD ('' when blank); any other form raises."""
+    s = (raw or "").strip() if isinstance(raw, str) or raw is None else str(raw)
+    if not s:
+        return ""
+    m = _DATE.fullmatch(s)
+    if not m:
+        raise ValueError(f"unexpected AWARD_NOTICE_DATE {raw!r}")
+    return m.group(1)
+
+
+def _latest_year(rows: list[dict]) -> dict[str, list[dict]]:
+    """Unit -> its usable records in the latest fiscal year with any."""
+    by_unit = defaultdict(list)
+    for r in rows:
+        if r["ABSTRACT_USABLE"] == "True":
+            by_unit[r["SCREEN_UNIT_ID"]].append(r)
+    out = {}
+    for unit, rs in by_unit.items():
+        fy = max(int(r["FY"]) for r in rs)
+        out[unit] = [r for r in rs if int(r["FY"]) == fy]
+    return out
+
+
+def _award_order(r: dict) -> tuple:
+    d = r["AWARD_NOTICE_DATE"]
+    return (bool(d), d, int(r["APPLICATION_ID"]))
+
+
+def screen_records(rows: list[dict]) -> dict[str, str]:
+    """Unit -> APPLICATION_ID of the record whose abstract Step 0 screens.
+
+    The unit's latest fiscal year with a usable abstract; within it, the
+    latest award record: latest AWARD_NOTICE_DATE (blank ranks below any
+    date), then highest APPLICATION_ID. Units with no usable abstract are
+    absent."""
+    return {
+        u: max(rs, key=_award_order)["APPLICATION_ID"]
+        for u, rs in _latest_year(rows).items()
+    }
+
+
+def tie_break_kinds(rows: list[dict], chosen: dict[str, str]) -> dict[str, str]:
+    """For units whose latest usable year has >1 distinct abstract: what decided."""
+    out = {}
+    for u, rs in _latest_year(rows).items():
+        if len({r["ABSTRACT_HASH"] for r in rs}) < 2:
+            continue
+        top = max(r["AWARD_NOTICE_DATE"] for r in rs)
+        if not top:
+            out[u] = "application ID (no award notice date)"
+        elif sum(r["AWARD_NOTICE_DATE"] == top for r in rs) == 1:
+            out[u] = "award notice date"
+        else:
+            out[u] = "application ID after a date tie"
+    return out
 
 
 def completeness(corpus_ids: list[str], scope_ids: list[str]) -> tuple[bool, str]:
@@ -258,13 +356,23 @@ def load_scope(root: Path, abs_dir: Path) -> tuple[list[dict], list[dict]]:
     return scope, work
 
 
+def load_links(scope: list[dict], root: Path, abs_dir: Path) -> pd.DataFrame:
+    """Bulk sub-project links for the scope (subproject_links, cached)."""
+    return load_subproject_links(root, pool_records(pd.DataFrame(scope), ICS), abs_dir)
+
+
 def unit_fields(
-    scope: list[dict], root: Path, abs_dir: Path
+    scope: list[dict], links: pd.DataFrame, recovered: dict[str, str] | None = None
 ) -> tuple[list[dict], pd.DataFrame]:
-    """Sub-project link and unit columns per scope row (same order), and links."""
+    """Sub-project link and unit columns per scope row (same order), and links.
+
+    recovered: APPLICATION_ID -> API text (recovered_texts); those records are
+    compared with their parents by that text instead of the bulk text, so
+    units are formed after recovery. Without it, units use bulk text only.
+    """
     df = pd.DataFrame(scope)
-    pool0 = pool_records(df, ICS)
-    links = load_subproject_links(root, pool0, abs_dir)
+    if recovered:
+        links = apply_recovered(links, recovered)
     pool = pool_records(df, ICS, subproject_relations(links))
     if len(pool) != len(scope) or list(pool["app_id"]) != [
         r["APPLICATION_ID"] for r in scope
@@ -293,6 +401,26 @@ def unit_fields(
             }
         )
     return out, links
+
+
+def load_award_dates(abs_dir: Path, work: list[dict]) -> dict[str, str]:
+    """APPLICATION_ID -> award_date(AWARD_NOTICE_DATE) from the bulk project files."""
+    by_fy = defaultdict(set)
+    for w in work:
+        by_fy[int(w["FY"])].add(w["APPLICATION_ID"])
+    out = {}
+    for fy in sorted(by_fy):
+        b = pd.read_csv(
+            abs_dir / f"RePORTER_PRJ_C_FY{fy}.csv",
+            usecols=["APPLICATION_ID", "AWARD_NOTICE_DATE"],
+            dtype=str,
+            encoding="latin-1",
+            keep_default_na=False,
+        )
+        for app, d in zip(b["APPLICATION_ID"].str.strip(), b["AWARD_NOTICE_DATE"]):
+            if app in by_fy[fy]:
+                out[app] = award_date(d)
+    return out
 
 
 def load_cache(root: Path) -> dict:
@@ -344,7 +472,7 @@ def unit_stats(rows: list[dict], units: list[dict]) -> list[str]:
         f"units + {len(own)} own-unit sub-projects; {len(cores - core_units)} "
         "grants appear in scope only through own-unit sub-project records",
         f"- sub-project records (IS_SUBPROJECT): {sum(rel.values())}; relation to "
-        "the parent award-year's bulk abstract: "
+        "the parent award-year's abstract: "
         + ", ".join(f"{k}: {v}" for k, v in sorted(rel.items())),
         f"- own-unit sub-project records: {sum(u['OWN_UNIT'] == 'True' for u in units)}",
         "- IS_SUBPROJECT (cost rule) x has SUBPROJECT_ID (bulk files): "
@@ -355,7 +483,7 @@ def unit_stats(rows: list[dict], units: list[dict]) -> list[str]:
 def cmd_inventory(root: Path, abs_dir: Path) -> None:
     files, missing = file_inventory(abs_dir)
     scope, work = load_scope(root, abs_dir)
-    units, _ = unit_fields(scope, root, abs_dir)
+    units, _ = unit_fields(scope, load_links(scope, root, abs_dir))
     for w in work:
         w["_reason"] = bulk_unusable_reason(w)
     reasons = sorted({w["_reason"] for w in work} - {""})
@@ -477,6 +605,22 @@ def check_usability(corpus: list[dict]) -> tuple[bool, str]:
     return not bad, f"{bad} records disagree with record_to_sample / source / hash"
 
 
+def recovery_checks(name: str) -> dict[str, str]:
+    """Frozen #58 application IDs and exact text digests, blank if unusable."""
+    rows = [r for r in read_csv_rows(PR58_CHECKS) if r["sample"] == name]
+    checks = {r["application_id"]: r["api_text_sha256"] for r in rows}
+    if not checks or len(checks) != len(rows):
+        raise ValueError(f"Missing or duplicate {name} controls in {PR58_CHECKS}")
+    return checks
+
+
+def matches_recovery(row: dict, expected: str) -> bool:
+    # Unlike ABSTRACT_HASH, this preserves all whitespace in the recovered text.
+    return row["ABSTRACT_SOURCE"] == "reporter_api" and (
+        hashlib.sha256(row["ABSTRACT_TEXT"].encode("utf-8")).hexdigest() == expected
+    )
+
+
 def check_pilot(root: Path, by_id: dict) -> tuple[bool, str]:
     pilot = read_csv_rows(root / PILOT)
     ids = [str(normalize_int(p["APPLICATION_ID"])) for p in pilot]
@@ -493,17 +637,13 @@ def check_pilot(root: Path, by_id: dict) -> tuple[bool, str]:
             text_bad += not (ok and r["ABSTRACT_TEXT"] == p["ABSTRACT_TEXT"])
         else:
             reason_bad += r["BULK_UNUSABLE_REASON"] != why
-    rec = read_csv_rows(root / RECOVERY_DIR / PR58_RECOVERY["pilot"])
+    rec = recovery_checks("pilot")
     api_bad = n_rec = 0
-    for x in rec:
-        r = by_id.get(x["application_id"])
-        if x["api_usable"] == "1":
+    for app, expected in rec.items():
+        r = by_id.get(app)
+        if expected:
             n_rec += 1
-            api_bad += not (
-                r
-                and r["ABSTRACT_SOURCE"] == "reporter_api"
-                and r["ABSTRACT_TEXT"] == x["api_text"]
-            )
+            api_bad += r is None or not matches_recovery(r, expected)
         else:
             api_bad += bool(r and r["ABSTRACT_USABLE"] == "True")
     ok = len(pilot) == 20644 and not (out_of_scope or text_bad or reason_bad or api_bad)
@@ -515,46 +655,143 @@ def check_pilot(root: Path, by_id: dict) -> tuple[bool, str]:
     )
 
 
-def check_pr58_other(root: Path, by_id: dict, name: str) -> tuple[bool, str]:
-    rec = read_csv_rows(root / RECOVERY_DIR / PR58_RECOVERY[name])
+def check_pr58_other(by_id: dict, name: str) -> tuple[bool, str]:
+    rec = recovery_checks(name)
     out = bulk_here = bad = compared = 0
-    for x in rec:
-        r = by_id.get(x["application_id"])
+    for app, expected in rec.items():
+        r = by_id.get(app)
         if r is None:
             out += 1
-        elif x["api_usable"] != "1":
+        elif not expected:
             continue
         elif r["BULK_UNUSABLE_REASON"] == "":
             bulk_here += 1  # usable in this corpus's bulk text: bulk takes precedence
         else:
             compared += 1
-            bad += not (r["ABSTRACT_SOURCE"] == "reporter_api" and r["ABSTRACT_TEXT"] == x["api_text"])  # fmt: skip
+            bad += not matches_recovery(r, expected)
     return not bad, (
         f"{len(rec)} #58 rows, {out} out of scope; {compared} recovered texts "
         f"compared, {bad} differ; {bulk_here} recovered there but usable in bulk here"
     )
 
 
+def check_own_units(corpus: list[dict]) -> tuple[bool, str, int]:
+    """No own-unit sub-project record's abstract equals an in-scope parent's.
+
+    Compares by abstract_key (whitespace collapsed, the unit rule's key) of the
+    corpus text, over usable records. Also returns the number of own-unit
+    records whose ABSTRACT_HASH (normalize) equals a parent's: a residue the
+    unit rule does not treat as the same abstract.
+    """
+    # Compare only years with usable own-unit records. Collapse whitespace
+    # independently of the link cache, without building a Series per record.
+    children = [
+        r for r in corpus if r["OWN_UNIT"] == "True" and r["ABSTRACT_USABLE"] == "True"
+    ]
+    par_key = {(r["CORE_PROJECT_NUM"], r["FY"]): set() for r in children}
+    par_hash = defaultdict(set)
+    for r in corpus:
+        k = (r["CORE_PROJECT_NUM"], r["FY"])
+        if k not in par_key or r["SUBPROJECT_ID"] or r["IS_SUBPROJECT"] == "True":
+            continue
+        if r["ABSTRACT_USABLE"] == "True":
+            par_key[k].add(" ".join(r["ABSTRACT_TEXT"].split()))
+            par_hash[k].add(r["ABSTRACT_HASH"])
+    bad = residue = 0
+    for r in children:
+        k = (r["CORE_PROJECT_NUM"], r["FY"])
+        if " ".join(r["ABSTRACT_TEXT"].split()) in par_key[k]:
+            bad += 1
+        elif r["ABSTRACT_HASH"] in par_hash.get(k, ()):
+            residue += 1
+    return not bad, f"{bad} own-unit records equal a parent's abstract", residue
+
+
+def recovery_unit_lines(before: list[dict], corpus: list[dict]) -> list[str]:
+    """Records whose unit changed when units were formed after recovery."""
+    moved = Counter()
+    rel = Counter()
+    units_before = {u["SCREEN_UNIT_ID"] for u in before}
+    for b, r in zip(before, corpus):
+        if b["SUBPROJECT_RELATION"] != r["SUBPROJECT_RELATION"]:
+            rel[(b["SUBPROJECT_RELATION"], r["SUBPROJECT_RELATION"])] += 1
+        if b["OWN_UNIT"] != r["OWN_UNIT"]:
+            moved["folded into the grant unit" if r["OWN_UNIT"] == "False" else "split out as own unit"] += 1  # fmt: skip
+    units_after = {r["SCREEN_UNIT_ID"] for r in corpus}
+    return [
+        "- units formed after API recovery; against units from bulk text alone: "
+        f"{len(units_before)} units before, {len(units_after)} after "
+        f"({len(units_before - units_after)} removed, {len(units_after - units_before)} added); "
+        "sub-project records "
+        + (", ".join(f"{k}: {v}" for k, v in sorted(moved.items())) or "unchanged")
+        + "; relation changes "
+        + (
+            ", ".join(f"{a} -> {b}: {v}" for (a, b), v in sorted(rel.items())) or "none"
+        ),
+    ]
+
+
+def screen_lines(corpus: list[dict]) -> list[str]:
+    """Tie-break counts for units with >1 distinct abstract in their latest year."""
+    chosen = screen_records(corpus)
+    kinds = tie_break_kinds(corpus, chosen)
+    by_id = {r["APPLICATION_ID"]: r for r in corpus}
+    types = Counter(
+        by_id[chosen[u]]["APPLICATION_TYPE"].strip() or "blank" for u in kinds
+    )
+    dated = sum(bool(r["AWARD_NOTICE_DATE"]) for r in corpus)
+    return [
+        f"- records with an AWARD_NOTICE_DATE in the bulk project files: {dated} "
+        f"of {len(corpus)}",
+        f"- units whose latest usable fiscal year has more than one distinct "
+        f"abstract: {len(kinds)}; screened record chosen by "
+        + ", ".join(f"{k}: {v}" for k, v in sorted(Counter(kinds.values()).items()))
+        + "; APPLICATION_TYPE of the chosen record: "
+        + ", ".join(f"{k}: {v}" for k, v in sorted(types.items())),
+    ]
+
+
 def build_rows(root: Path, abs_dir: Path):
+    """Abstracts first (bulk, else API), then units from those abstracts.
+
+    Also returns the units formed from bulk text alone (before recovery), for
+    the summary's count of records that recovery moved between units.
+    """
     header = read_header(root / UNIFIED)
     scope, work = load_scope(root, abs_dir)
-    units, _ = unit_fields(scope, root, abs_dir)
     cache = load_cache(root)
     need = [w["APPLICATION_ID"] for w in work if bulk_unusable_reason(w)]
     missing = [a for a in need if a not in cache]
     if missing:
         sys.exit(f"{len(missing)} unusable records not in {CACHE}; run `recover` first")
-    corpus = []
-    for r, w, u in zip(scope, work, units):
+    abstracts = []
+    for w in work:
         api = cache[w["APPLICATION_ID"]] if bulk_unusable_reason(w) else NOT_FETCHED
-        corpus.append(
-            {**{c: r.get(c, "") for c in header}, **u, **abstract_fields(w, api)}
+        abstracts.append(
+            {"APPLICATION_ID": w["APPLICATION_ID"], **abstract_fields(w, api)}
         )
-    return header, scope, work, cache, corpus
+    links = load_links(scope, root, abs_dir)
+    before, _ = unit_fields(scope, links)
+    units, _ = unit_fields(scope, links, recovered_texts(abstracts))
+    dates = load_award_dates(abs_dir, work)
+    corpus = []
+    for r, w, u, a in zip(scope, work, units, abstracts):
+        corpus.append(
+            {
+                **{c: r.get(c, "") for c in header},
+                **u,
+                **{k: v for k, v in a.items() if k != "APPLICATION_ID"},
+                "AWARD_NOTICE_DATE": dates.get(w["APPLICATION_ID"], ""),
+            }
+        )
+    chosen = set(screen_records(corpus).values())
+    for r in corpus:
+        r["SCREEN_ABSTRACT"] = str(r["APPLICATION_ID"] in chosen)
+    return header, scope, work, cache, corpus, before
 
 
 def cmd_build(root: Path, abs_dir: Path) -> int:
-    header, scope, work, cache, corpus = build_rows(root, abs_dir)
+    header, scope, work, cache, corpus, before = build_rows(root, abs_dir)
     fields = [*header, *ADDED]
     out = root / CORPUS
     tmp = out.with_suffix(".csv.tmp")
@@ -590,9 +827,7 @@ def cmd_build(root: Path, abs_dir: Path) -> int:
     checks.append(("usability rule = record_to_sample", *check_usability(written)))
     checks.append(("pilot reproduction", *check_pilot(root, by_id)))
     for name in ("nci", "niehs"):
-        checks.append(
-            (f"#58 {name} recovered texts", *check_pr58_other(root, by_id, name))
-        )
+        checks.append((f"#58 {name} recovered texts", *check_pr58_other(by_id, name)))
     rec_csv = root / OUT_DIR / f"{RECOVERY_STEM}_api_recovery.csv"
     n_rec = (
         sum(x["api_usable"] == "1" for x in read_csv_rows(rec_csv))
@@ -611,6 +846,11 @@ def cmd_build(root: Path, abs_dir: Path) -> int:
     usable_units = {
         r["SCREEN_UNIT_ID"] for r in written if r["ABSTRACT_USABLE"] == "True"
     }
+    flagged = Counter(r["SCREEN_UNIT_ID"] for r in written if r["SCREEN_ABSTRACT"] == "True")  # fmt: skip
+    screen_ok = set(flagged) == usable_units and set(flagged.values()) <= {1}
+    checks.append(("one screen record per screenable unit", screen_ok, f"{len(flagged)} units flagged, {len(usable_units)} screenable, {sum(v > 1 for v in flagged.values())} with more than one"))  # fmt: skip
+    same_ok, same_detail, hash_residue = check_own_units(written)
+    checks.append(("no own-unit sub-project has its parent's abstract", same_ok, same_detail))  # fmt: skip
     src = Counter(r["ABSTRACT_SOURCE"] for r in written)
     tot = table[["records", "usable_bulk", "recovered_api", "still_unusable"]].sum()
     passed = all(ok for _, ok, _ in checks)
@@ -636,9 +876,17 @@ def cmd_build(root: Path, abs_dir: Path) -> int:
         f"- records: {len(written)}; sources: "
         + ", ".join(f"{s}: {src[s]}" for s in SOURCES),
         *unit_stats(written, written),
-        f"- units with no usable abstract in any record: {len(all_units - usable_units)}",
+        f"- units with no usable abstract in any record (not screenable): "
+        f"{len(all_units - usable_units)}",
+        f"- screenable units (Step 0 calls: one per unit, on its most recent "
+        f"usable abstract): {len(usable_units)}",
         f"- distinct (SCREEN_UNIT_ID, ABSTRACT_HASH) pairs over usable records "
-        f"(screening calls): {n_pairs}",
+        f"(distinct abstracts within units, for Dimensions 1-3 grading): {n_pairs}",
+        *recovery_unit_lines(before, written),
+        *screen_lines(written),
+        f"- own-unit sub-project records with usable text whose ABSTRACT_HASH "
+        f"equals an in-scope parent record's of the same award-year (normalised "
+        f"text equal, whitespace-collapsed text not): {hash_residue}",
         "",
         "## Checks",
         "",

@@ -12,6 +12,7 @@ from scripts.subproject_links import (
     DIFFERS,
     NOT_COMPARABLE,
     SAME,
+    abstract_key,
     pool_records,
     subproject_relations,
 )
@@ -128,7 +129,7 @@ class TestTables(unittest.TestCase):
         self.assertFalse(bc.reconciliation_ok(t, 5)[0])
 
     def test_distinct_pairs(self):
-        # (R01CA1,h1), (R01CA1,h2), (P01ES1 / 7001,h1); the unusable row is not a call
+        # (R01CA1,h1), (R01CA1,h2), (P01ES1 / 7001,h1); the unusable row has no pair
         self.assertEqual(bc.distinct_pairs(ROWS), 3)
 
     def test_completeness(self):
@@ -145,6 +146,29 @@ class TestTables(unittest.TestCase):
         self.assertEqual(len(a), 50)
         self.assertEqual(a, b)
         self.assertNotIn("999", {r["APPLICATION_ID"] for r in a})
+
+
+class TestRecoveryChecks(unittest.TestCase):
+    def test_reference_is_available_without_local_recovery_files(self):
+        for name, total, recovered in [
+            ("pilot", 236, 171),
+            ("nci", 56, 44),
+            ("niehs", 132, 84),
+        ]:
+            checks = bc.recovery_checks(name)
+            self.assertEqual(len(checks), total)
+            self.assertEqual(sum(bool(h) for h in checks.values()), recovered)
+
+    def test_recovery_match_requires_exact_text_and_source(self):
+        import hashlib
+
+        expected = hashlib.sha256(API.encode()).hexdigest()
+        row = {"ABSTRACT_TEXT": API, "ABSTRACT_SOURCE": "reporter_api"}
+        self.assertTrue(bc.matches_recovery(row, expected))
+        row["ABSTRACT_TEXT"] += " "
+        self.assertFalse(bc.matches_recovery(row, expected))
+        row.update(ABSTRACT_TEXT=API, ABSTRACT_SOURCE="exporter_bulk")
+        self.assertFalse(bc.matches_recovery(row, expected))
 
 
 class TestPrecedenceCheck(unittest.TestCase):
@@ -189,6 +213,161 @@ class TestSubprojectUnits(unittest.TestCase):
         self.assertEqual(
             p["unit_id"].tolist(), ["P01A", "P01A", "P01A / 7002", "P01A / 7003"]
         )
+
+
+PARENT_TEXT = "The center coordinates biomarker discovery across five cancer sites."
+
+
+def regression_scope():
+    """Shaped like U2CCA271894 FY2023: parent 10696069 has bulk text; parent
+    11097584 and sub-projects 11097588/11097589 are blank in bulk and recovered
+    from the API with the parent's text (different whitespace)."""
+    ids = ["10696069", "11097584", "10696075", "11097588", "11097589"]
+    scope = [
+        {"APPLICATION_ID": a, "FY": "2023", "CORE_PROJECT_NUM": "U2CCA271894",
+         "ADMINISTERING_IC": "CA", "ACTIVITY": "U2C", "NIH_SPENDING_CATS": "",
+         "TOTAL_COST": tc, "TOTAL_COST_SUB_PROJECT": sc}
+        for a, tc, sc in zip(ids, ["100", "50", "", "", ""], ["", "", "10", "10", "10"])
+    ]  # fmt: skip
+    links = pd.DataFrame(
+        {
+            "app_id": ids,
+            "core": ["U2CCA271894"] * 5,
+            "fy": [2023] * 5,
+            "subproject_id": ["", "", "7813", "7813", "7814"],
+            "abstract_key": abstract_key(
+                pd.Series([PARENT_TEXT, "", PARENT_TEXT, "", ""])
+            ),
+        }
+    )
+    recovered = {a: "  " + PARENT_TEXT.replace(" ", "\n ") for a in ids[1:2] + ids[3:]}
+    return scope, links, recovered
+
+
+class TestUnitsAfterRecovery(unittest.TestCase):
+    def test_guard_detects_whitespace_equivalent_parent_after_recovery(self):
+        scope, links, recovered = regression_scope()
+        for override, ok, n_bad in [(None, False, 2), (recovered, True, 0)]:
+            units, _ = bc.unit_fields(scope, links, override)
+            rows = [
+                {
+                    **r,
+                    **u,
+                    **bc.abstract_fields(
+                        work(recovered.get(r["APPLICATION_ID"], PARENT_TEXT))
+                    ),
+                }
+                for r, u in zip(scope, units)
+            ]
+            result, detail, residue = bc.check_own_units(rows)
+            self.assertEqual(result, ok)
+            self.assertTrue(detail.startswith(f"{n_bad} "))
+            self.assertEqual(residue, 0)
+
+    def test_recovered_subprojects_fold_into_parent(self):
+        scope, links, recovered = regression_scope()
+        before, _ = bc.unit_fields(scope, links)
+        self.assertEqual(
+            [u["SCREEN_UNIT_ID"] for u in before][3:],
+            ["U2CCA271894 / 7813", "U2CCA271894 / 7814"],
+        )
+        after, _ = bc.unit_fields(scope, links, recovered)
+        self.assertEqual({u["SCREEN_UNIT_ID"] for u in after}, {"U2CCA271894"})
+        self.assertEqual([u["SUBPROJECT_RELATION"] for u in after][2:], [SAME] * 3)
+        self.assertEqual([u["OWN_UNIT"] for u in after], ["False"] * 5)
+
+    def test_recovered_text_can_differ_from_parent(self):
+        scope, links, recovered = regression_scope()
+        recovered["11097589"] = "A separate project on imaging response in sarcoma."
+        after, _ = bc.unit_fields(scope, links, recovered)
+        self.assertEqual(after[4]["SCREEN_UNIT_ID"], "U2CCA271894 / 7814")
+        self.assertEqual(after[4]["SUBPROJECT_RELATION"], DIFFERS)
+
+    def test_override_leaves_links_input_unchanged(self):
+        _, links, recovered = regression_scope()
+        keys = links["abstract_key"].tolist()
+        out = bc.apply_recovered(links, recovered)
+        self.assertEqual(links["abstract_key"].tolist(), keys)
+        self.assertEqual(
+            out.set_index("app_id").loc["11097588", "abstract_key"],
+            abstract_key(pd.Series([PARENT_TEXT])).iloc[0],
+        )
+        # records not recovered keep their bulk key
+        self.assertEqual(out["abstract_key"].iloc[0], keys[0])
+
+    def test_recovered_texts_are_reporter_api_rows_only(self):
+        rows = [
+            {"APPLICATION_ID": "1", "ABSTRACT_SOURCE": "exporter_bulk", "ABSTRACT_TEXT": "a"},
+            {"APPLICATION_ID": "2", "ABSTRACT_SOURCE": "reporter_api", "ABSTRACT_TEXT": "b"},
+            {"APPLICATION_ID": "3", "ABSTRACT_SOURCE": "none", "ABSTRACT_TEXT": "c"},
+        ]  # fmt: skip
+        self.assertEqual(bc.recovered_texts(rows), {"2": "b"})
+
+
+class TestAwardDate(unittest.TestCase):
+    def test_formats(self):
+        self.assertEqual(bc.award_date("2004-08-18T00:00:00"), "2004-08-18")
+        self.assertEqual(bc.award_date(" 2023-08-08 "), "2023-08-08")
+        self.assertEqual(bc.award_date(""), "")
+        self.assertEqual(bc.award_date(None), "")
+        with self.assertRaises(ValueError):
+            bc.award_date("08/18/2004")
+
+
+def srow(app, fy, unit, usable=True, date="", h=None):
+    return {"APPLICATION_ID": app, "FY": str(fy), "SCREEN_UNIT_ID": unit,
+            "ABSTRACT_USABLE": str(usable), "AWARD_NOTICE_DATE": date,
+            "ABSTRACT_HASH": (h or "h" + app) if usable else ""}  # fmt: skip
+
+
+class TestScreenRecord(unittest.TestCase):
+    def check(self, rows, expected):
+        self.assertEqual(bc.screen_records(rows), expected)
+        self.assertEqual(bc.screen_records(list(reversed(rows))), expected)
+
+    def test_latest_usable_fiscal_year(self):
+        rows = [srow("1", 2010, "U"), srow("2", 2012, "U"), srow("3", 2011, "U")]
+        self.check(rows, {"U": "2"})
+
+    def test_later_year_with_only_unusable_records_is_skipped(self):
+        rows = [srow("1", 2010, "U"), srow("9", 2013, "U", usable=False)]
+        self.check(rows, {"U": "1"})
+
+    def test_unit_without_usable_abstract_has_no_screen_record(self):
+        self.check([srow("1", 2010, "U", usable=False)], {})
+
+    def test_latest_award_notice_date_wins(self):
+        rows = [
+            srow("200", 2012, "U", date="2012-03-01"),
+            srow("100", 2012, "U", date="2012-09-15"),
+        ]
+        self.check(rows, {"U": "100"})
+
+    def test_blank_date_ranks_below_any_date(self):
+        rows = [srow("900", 2012, "U"), srow("100", 2012, "U", date="2012-01-02")]
+        self.check(rows, {"U": "100"})
+
+    def test_date_tie_then_highest_application_id_as_integer(self):
+        rows = [
+            srow("99", 2012, "U", date="2012-05-05"),
+            srow("100", 2012, "U", date="2012-05-05"),
+        ]
+        self.check(rows, {"U": "100"})
+        self.check([srow("99", 2012, "V"), srow("100", 2012, "V")], {"V": "100"})
+
+    def test_tie_break_kinds(self):
+        rows = [
+            srow("1", 2012, "A", date="2012-01-01"), srow("2", 2012, "A", date="2012-02-01"),
+            srow("3", 2012, "B", date="2012-01-01"), srow("4", 2012, "B", date="2012-01-01"),
+            srow("5", 2012, "C"), srow("6", 2012, "C"),
+            srow("7", 2012, "D", h="x"), srow("8", 2012, "D", h="x"),  # one distinct abstract
+        ]  # fmt: skip
+        chosen = bc.screen_records(rows)
+        self.assertEqual(
+            bc.tie_break_kinds(rows, chosen),
+            {"A": "award notice date", "B": "application ID after a date tie",
+             "C": "application ID (no award notice date)"},
+        )  # fmt: skip
 
 
 if __name__ == "__main__":
