@@ -47,7 +47,7 @@ Based on FDA-NIH BEST framework with extensions for NIH research contexts.
 
 **`assay_technology_unspecified`** — Assign when the grant develops biomarker assay technology without any determinable intended use. This is typically rare; usually there is an implicit diagnostic purpose at the very least. If the purpose is implicitly diagnostic, stratification, or any of the other Dimension 1 uses, assign that code instead. Only if no intended use can be determined, assign `assay_technology_unspecified`. Discovery of candidate biomarkers is classified by its implicit intended purpose, not with this code.
 
-**`biomarker_undecided`** — Assign when the grant is biomarker research (it passed Step 0) but none of the biomarker choices in the intended-use steps (Steps 2–6) are an option. Dimension 2 and Dimension 3 are graded as for other biomarker codes.
+**`biomarker_undecided`** — Assign when the grant is biomarker research but its aims are unfocused, or list multiple biomarker use cases without any single one dominating, so that the use cases are hard to disentangle. It is not that the intended-use codes are not an option; it is that no single intended use dominates. Do not assign `disease_non_biomarker` when the problem is highly ambiguous biomarker contexts of use or multiple biomarker use cases; assign `biomarker_undecided` instead. Dimension 2 and Dimension 3 are graded as for other biomarker codes.
 
 **`methods_causal`** — Assign when the primary aim is developing statistical, computational, or experimental methods for biomarker validation or evaluation with explicitly identification of causal questions, assumptions in the biomarker use case. Includes methods for causal inference that use Pearl, Hernan-Robins potential outcomes or structural causal models, treatment effect estimation, biomarker × treatment interaction testing, and quasi-experimental or RCT design for biomarker studies. Assign even if the methods are applied to a specific biomarker domain (e.g., surrogate validation in oncology), as long as the methodological contribution is the primary aim, and the methods explicitly aim to expand some school of causal inference methodology.
 
@@ -60,6 +60,8 @@ The key distinction is whether the grant is *providing support for* biomarker st
 When assigned, Dimension 2 and Dimension 3 are null — do not assign codes for research design or evidence strength.
 
 **`disease_non_biomarker`** — Assign when the grant is substantive research on a disease — studying its biology, developing treatments, optimizing therapy delivery, or preventing it — but biomarker use is neither a primary aim nor a significant component of the research methodology. The grant matched keyword screening because a molecule, assay, or measurement is mentioned incidentally, or because a studied molecule has biomarker relevance in other contexts while being investigated here purely for its mechanistic or therapeutic role.
+
+A molecule is not a biomarker, but if the same readout is proposed both as a measurement of the molecule and as a putative biomarker candidate, it is. Measurements of proteins in omics for MPRA or deep mutational scanning are not biomarkers. `disease_non_biomarker` covers molecular markers that are not viewed as strong readout candidates for any of the use cases. Do not choose `disease_non_biomarker` when the problem is highly ambiguous biomarker contexts of use (diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints) or multiple biomarker use cases; use `biomarker_undecided`.
 
 Biomarker use is a **primary or significant component** when: the grant uses biomarkers to investigate disease processes; discovers biomarkers or biomarker assay technologies; or applies a biomarker in any defined context of use (diagnosis, prognosis, prediction, monitoring, pharmacodynamics, etc.). When disease research is structured around a biomarker as a primary or significant methodological component — in any context, not limited to specific therapeutic or regulatory strategies — assign the appropriate biomarker code rather than `disease_non_biomarker`.
 
@@ -82,6 +84,7 @@ First determine the primary nature of the grant:
 - **Infrastructure or support** (specimen banking, data distribution, coordinating administration, support cores where biomarker work is done by other investigators) → `not_applicable`. Stop here; Dim2 and Dim3 are null.
 - **Disease research without a biomarker component** (studying disease mechanisms, developing treatments, optimizing therapy, prevention, clinical outcomes where biomarker use is neither a primary aim nor a significant methodological component) → `disease_non_biomarker`. Stop here; Dim2 and Dim3 are null.
 - **Biomarker research** (primary aim or significant component is developing, discovering, validating, or applying a biomarker) → continue to Step 1.
+- **Highly ambiguous biomarker contexts of use (diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints) or multiple biomarker use cases** → this is biomarker research, not `disease_non_biomarker`; continue to Step 1 (the intended use is `biomarker_undecided` if no single use case dominates).
 
 ### Step 1: Is this a methods grant?
 
@@ -118,9 +121,9 @@ If the primary aim is developing statistical/computational methods:
   - For disease understanding → `stratification_diagnostic`
   - Unclear purpose → `stratification_ambiguous`
 
-### Step 7: None of the intended-use codes fit
+### Step 7: Unfocused aims or multiple use cases
 
-- If the grant is biomarker research but none of the codes in Steps 2–6 are an option → `biomarker_undecided`
+- If the grant is biomarker research but its aims are unfocused or list multiple use cases without any single one dominating → `biomarker_undecided`
 
 ### Uncertainty Tiebreaker
 
