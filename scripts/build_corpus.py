@@ -337,10 +337,12 @@ def unit_stats(rows: list[dict], units: list[dict]) -> list[str]:
     )
     cross = Counter((u["IS_SUBPROJECT"], bool(u["SUBPROJECT_ID"])) for u in units)
     cores = {r["CORE_PROJECT_NUM"].strip() for r in rows}
+    core_units = {u["SCREEN_UNIT_ID"] for u in units if u["OWN_UNIT"] != "True"}
     return [
         f"- core projects (grants): {len(cores)}",
-        f"- screening units: {len({u['SCREEN_UNIT_ID'] for u in units})} "
-        f"(grants plus {len(own)} own-unit sub-projects)",
+        f"- screening units: {len(core_units | own)} = {len(core_units)} grant "
+        f"units + {len(own)} own-unit sub-projects; {len(cores - core_units)} "
+        "grants appear in scope only through own-unit sub-project records",
         f"- sub-project records (IS_SUBPROJECT): {sum(rel.values())}; relation to "
         "the parent award-year's bulk abstract: "
         + ", ".join(f"{k}: {v}" for k, v in sorted(rel.items())),
