@@ -134,15 +134,69 @@ def dim3_order(order: dict[int, list[str]]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def pool_records(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
+SAME, DIFFERS, NOT_COMPARABLE = "same", "differs", "not comparable"
+
+
+def subproject_relations(links: pd.DataFrame) -> pd.DataFrame:
+    """Each sub-project record against its parent award-year's abstract.
+
+    links: bulk ExPORTER records of the core projects with sub-projects:
+    app_id, core, fy, subproject_id ('' for a parent record) and
+    abstract_key (``abstract_key``; '' without an abstract). The parent of a
+    sub-project record is every record of the same core project and fiscal
+    year without a SUBPROJECT_ID (there can be several: supplements).
+
+    Returns one row per sub-project record: app_id, subproject_id and
+    relation: SAME (its abstract equals a parent's after collapsing
+    whitespace), DIFFERS (it equals none), or NOT_COMPARABLE (it has no
+    abstract, or no parent record with an abstract exists).
+    """
+    is_sub = links["subproject_id"].fillna("") != ""
+    par = links[~is_sub & (links["abstract_key"].fillna("") != "")]
+    keys = par.groupby(["core", "fy"])["abstract_key"].agg(set).to_dict()
+    sub = links[is_sub]
+    rel = []
+    for core, fy, key in zip(sub["core"], sub["fy"], sub["abstract_key"].fillna("")):
+        theirs = keys.get((core, fy))
+        if not key or not theirs:
+            rel.append(NOT_COMPARABLE)
+        else:
+            rel.append(SAME if key in theirs else DIFFERS)
+    out = sub[["app_id", "subproject_id"]].astype(str)
+    return out.assign(relation=rel).reset_index(drop=True)
+
+
+def pool_records(
+    unified: pd.DataFrame, ics: list[str], relations: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """The records available to the sampler, one row per record.
 
     Applies ``scripts/sample_grants.py::load_grants``'s rule: keep the listed
     institutes; drop P30 grants unless NIH_SPENDING_CATS contains 'clinical'.
-    Columns: app_id, ic, fy, core (CORE_PROJECT_NUM; the record's own id
-    where that is missing), is_sub (a sub-project record: no TOTAL_COST but
-    a TOTAL_COST_SUB_PROJECT) and parent_in_pool (a record of the same core
-    project and fiscal year with TOTAL_COST is in the pool).
+    relations: ``subproject_relations`` output (a sub-project record missing
+    from it is NOT_COMPARABLE and identified by its own record id).
+
+    Columns:
+
+    - app_id, ic, fy, core (CORE_PROJECT_NUM; the record's own id where that
+      is missing), cost (TOTAL_COST, else TOTAL_COST_SUB_PROJECT);
+    - is_sub (a sub-project record: no TOTAL_COST but a
+      TOTAL_COST_SUB_PROJECT), relation (of a sub-project record to its
+      parent; '' otherwise) and own_unit (a sub-project record that is its
+      own unit: every one whose abstract is not the SAME as its parent's);
+    - unit_id: the unit the record belongs to. A grant's own records and
+      its rolled-in sub-project records carry the core project; an own-unit
+      sub-project record carries 'core / SUBPROJECT_ID';
+    - parent_in_pool (a record of the same core project and fiscal year
+      with TOTAL_COST is in the pool);
+    - dollars: the record's cost without double counting. An own-unit
+      sub-project keeps its cost. A parent record sheds the cost of the
+      own-unit sub-project records of its award-year that are in the pool
+      (several parent records shed it in proportion to their cost; never
+      below zero: ``parent_adjusted``, ``parent_clamped``). A rolled-in
+      sub-project record has zero dollars when its parent is in the pool.
+    - dollars_before: the earlier rule, for comparison (every sub-project
+      record zero when its parent award-year is in the pool).
     """
     u = unified.copy()
     u["ic"] = u["ADMINISTERING_IC"].astype(str).str.strip()
@@ -167,12 +221,36 @@ def pool_records(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
             "ic": u["ic"],
             "fy": u["FY"].astype(int),
             "core": u["CORE_PROJECT_NUM"].astype(object).fillna("record " + app),
+            "cost": total.fillna(sub),
             "has_total": total.notna(),
             "is_sub": total.isna() & sub.notna(),
         }
+    ).reset_index(drop=True)
+    if relations is None:
+        relations = pd.DataFrame(columns=["app_id", "subproject_id", "relation"])
+    rel = relations.astype(str).drop_duplicates("app_id")
+    p = p.merge(rel, on="app_id", how="left")
+    p["subproject_id"] = p["subproject_id"].fillna("record " + p["app_id"])
+    p["relation"] = p["relation"].fillna(NOT_COMPARABLE).where(p["is_sub"], "")
+    p["own_unit"] = p["is_sub"] & (p["relation"] != SAME)
+    p["unit_id"] = p["core"].where(
+        ~p["own_unit"], p["core"].astype(str) + " / " + p["subproject_id"]
     )
-    p["parent_in_pool"] = p.groupby(["core", "fy"])["has_total"].transform("any")
-    return p.drop(columns="has_total").reset_index(drop=True)
+    year = [p["core"], p["fy"]]
+    p["parent_in_pool"] = p.groupby(year)["has_total"].transform("any")
+    cost = p["cost"].fillna(0.0)
+    subs = cost.where(p["own_unit"], 0.0).groupby(year).transform("sum")
+    parents = cost.where(p["has_total"], 0.0).groupby(year).transform("sum")
+    keep = (1 - subs / parents.where(parents > 0)).clip(lower=0.0).fillna(1.0)
+    p["dollars_before"] = p["cost"].where(~(p["is_sub"] & p["parent_in_pool"]), 0.0)
+    p["dollars"] = np.where(
+        p["has_total"],
+        p["cost"] * keep,
+        p["cost"].where(p["own_unit"] | ~p["parent_in_pool"], 0.0),
+    )
+    p["parent_adjusted"] = p["has_total"] & (subs > 0)
+    p["parent_clamped"] = p["has_total"] & (subs > parents)
+    return p.drop(columns=["has_total", "subproject_id"])
 
 
 def stratum_pools(unified: pd.DataFrame, ics: list[str]) -> pd.DataFrame:
@@ -245,6 +323,7 @@ def assemble_grants(
     unified: pd.DataFrame,
     ic_names: dict[str, str],
     grant_category,
+    relations: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """One row per sampled record (an award-year, or a sub-project of one).
 
@@ -255,12 +334,13 @@ def assemble_grants(
     NIH_SPENDING_CATS, TOTAL_COST_SUB_PROJECT).
 
     ``cost`` is TOTAL_COST, or TOTAL_COST_SUB_PROJECT where TOTAL_COST is
-    missing (``cost_source`` says which); nominal dollars. ``dollars`` is
-    ``cost`` with sub-project records set to zero when their parent
-    award-year is in the pool (the parent's TOTAL_COST already holds them).
-    ``counted`` marks records with a valid grade and a usable abstract.
-    ``core`` is the core project; record weights come from the unified
-    dataset's institute-year pools.
+    missing (``cost_source`` says which); nominal dollars. ``dollars``,
+    ``unit_id``, ``own_unit`` and ``relation`` come from ``pool_records``
+    (relations: ``subproject_relations``): a sub-project record whose
+    abstract is not its parent's is its own unit and carries its own cost,
+    which its parent award-year sheds. ``counted`` marks records with a
+    valid grade and a usable abstract. ``core`` is the core project; record
+    weights come from the unified dataset's institute-year pools.
     """
     g = pd.DataFrame(
         {
@@ -313,14 +393,23 @@ def assemble_grants(
     start = int(g["fy"].min())
     g["period"] = [period_label(fy, start) for fy in g["fy"]]
 
-    pool = pool_records(unified, sorted(g["ic"].unique()))
-    g = g.merge(
-        pool[["app_id", "core", "is_sub", "parent_in_pool"]], on="app_id", how="left"
-    )
+    pool = pool_records(unified, sorted(g["ic"].unique()), relations)
+    flags = [
+        "is_sub",
+        "own_unit",
+        "parent_in_pool",
+        "parent_adjusted",
+        "parent_clamped",
+    ]
+    extra = ["core", "unit_id", "relation", "dollars", "dollars_before", *flags]
+    g = g.merge(pool[["app_id", *extra]], on="app_id", how="left")
     g["core"] = g["core"].fillna("record " + g["app_id"])
-    for c in ("is_sub", "parent_in_pool"):
+    g["unit_id"] = g["unit_id"].fillna(g["core"])
+    g["relation"] = g["relation"].fillna("")
+    for c in flags:
         g[c] = g[c].fillna(False).astype(bool)
-    g["dollars"] = g["cost"].where(~(g["is_sub"] & g["parent_in_pool"]), 0.0)
+    for c in ("dollars", "dollars_before"):
+        g[c] = g[c].fillna(g["cost"])
     pools = pool.groupby(["ic", "fy"]).size().rename("pool").reset_index()
     return add_weights(g, pools)
 
@@ -346,9 +435,9 @@ def grant_period_rows(records: pd.DataFrame, pool: pd.DataFrame) -> pd.DataFrame
 
     records: ``assemble_grants`` output. pool: ``pool_records``.
 
-    The unit is the grant (core project) in a fiscal-year period
-    (``unit``): a grant is counted in every period in which it has a counted
-    record. No record is chosen to stand for the grant. When a grant has
+    The unit is the grant, or the own-unit sub-project of a multi-component
+    grant (``unit_id``), in a fiscal-year period (``unit``): it is counted
+    in every period in which it has a counted record. No record is chosen to stand for the grant. When a grant has
     several counted records in a period, each carries an equal share
     (``frac`` = 1 / their number) of the unit's weight, under its own
     grade, institute and category.
@@ -365,19 +454,19 @@ def grant_period_rows(records: pd.DataFrame, pool: pd.DataFrame) -> pd.DataFrame
     and ``weight`` (unit weight x frac); ``cost`` is missing (dollars are
     computed from the record table).
     """
-    keys = ["core", "period"]
+    keys = ["unit_id", "period"]
     start = int(records["fy"].min())
     n_h = records.groupby(["ic", "fy"]).size().rename("n_h").reset_index()
     cells = pool.groupby(["ic", "fy"]).size().rename("pool").reset_index()
     cells = cells.merge(n_h, on=["ic", "fy"], how="left").fillna({"n_h": 0})
-    p = pool[pool["core"].isin(set(records["core"]))].copy()
+    p = pool[pool["unit_id"].isin(set(records["unit_id"]))].copy()
     p["period"] = [period_label(fy, start) for fy in p["fy"]]
     k = p.groupby([*keys, "ic", "fy"]).size().rename("k").reset_index()
     k = k.merge(cells, on=["ic", "fy"], how="left")
     k["log_none"] = _log_none_sampled(k["pool"], k["n_h"], k["k"])
     prob = (1 - np.exp(k.groupby(keys)["log_none"].sum())).rename("prob")
 
-    drop = ["weight", "pool", "n_h", "cost", "dollars"]
+    drop = ["weight", "pool", "n_h", "cost", "dollars", "dollars_before"]
     r = records.drop(columns=drop, errors="ignore").merge(
         prob.reset_index(), on=keys, how="left"
     )
@@ -390,7 +479,7 @@ def grant_period_rows(records: pd.DataFrame, pool: pd.DataFrame) -> pd.DataFrame
     sampled, c = spread(r), spread(r[r["counted"]])
     factor = sampled.groupby("ic")["base"].sum() / c.groupby("ic")["base"].sum()
     c["weight"] = c["base"] * c["ic"].map(factor)
-    c["unit"] = c["core"].astype(str) + " | " + c["period"]
+    c["unit"] = c["unit_id"].astype(str) + " | " + c["period"]
     c["cost"] = np.nan
     return c.drop(columns="base").reset_index(drop=True)
 
@@ -407,9 +496,13 @@ PAIR_TYPES = {"identical": "Identical abstract", "changed": "Changed abstract"}
 def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     """Pairs of gradings of one grant in two different fiscal years.
 
-    records: the record table (``assemble_grants``). Only counted records
-    that are not sub-projects are paired. In every pair ``_a`` is the
-    earlier fiscal year and ``_b`` the later one.
+    records: the record table (``assemble_grants``). Two counted records
+    of the same unit (``unit_id``: a grant, or an own-unit sub-project) in
+    different fiscal years make a pair; sub-project records rolled into
+    their parent are left out, so a sub-project is never paired with its
+    parent. ``core`` is the grant the pair belongs to and ``sub_unit``
+    marks pairs of a sub-project unit. In every pair ``_a`` is the earlier
+    fiscal year and ``_b`` the later one.
 
     A grading that exits at Step 0 carries its exit code as its code in
     Dimensions 1-3, so every pair has a code in every dimension. Per
@@ -419,7 +512,8 @@ def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     for Step 0 and Dimension 3). ``same_abstract``: the two abstracts are
     equal after collapsing whitespace.
     """
-    r = records[records["counted"] & ~records["is_sub"]].copy()
+    r = records[records["counted"] & (~records["is_sub"] | records["own_unit"])]
+    r = r.copy()
     exit_code = r["dim1_primary"].where(~r["past_step0"], "")
     r["dim1"] = r["dim1_primary"]
     r["dim2"] = r["dim2_primary"].where(r["past_step0"], exit_code)
@@ -429,10 +523,15 @@ def grading_pairs(records: pd.DataFrame) -> pd.DataFrame:
     r["set_dim2"] = list(zip(r["dim2"], r["dim2_secondary"]))
     r["set_dim3"] = [(x,) for x in r["dim3"]]
     dims = list(PAIR_DIMS)
-    r = r[["core", "app_id", "fy", "abstract_key", *dims, *(f"set_{d}" for d in dims)]]
-    m = r.merge(r, on="core", suffixes=("_a", "_b"))
+    sets = [f"set_{d}" for d in dims]
+    left = r[
+        ["unit_id", "core", "own_unit", "app_id", "fy", "abstract_key", *dims, *sets]
+    ]
+    right = left.drop(columns=["core", "own_unit"])
+    m = left.merge(right, on="unit_id", suffixes=("_a", "_b"))
     m = m[m["fy_a"] < m["fy_b"]].reset_index(drop=True)
-    out = m[["core", "app_id_a", "app_id_b", "fy_a", "fy_b"]].copy()
+    out = m[["core", "unit_id", "app_id_a", "app_id_b", "fy_a", "fy_b"]].copy()
+    out["sub_unit"] = m["own_unit"]
     out["same_abstract"] = (m["abstract_key_a"] == m["abstract_key_b"]) & (
         m["abstract_key_a"] != ""
     )
@@ -454,8 +553,9 @@ def pair_agreement_table(
     Jaccard index (``jaccard``) and Gorodkin's R_K of the primary codes
     (``mcc``, from the earlier-by-later table), each with ``_lo``/``_hi``
     from a grant-cluster bootstrap (``agreement.cluster_bootstrap``: grants
-    are resampled, all their pairs kept; one set of replicates serves both
-    kinds and their difference), ``pairs`` and ``grants``.
+    (core projects) are resampled, all their pairs kept, those of their
+    sub-project units included; one set of replicates serves both kinds and
+    their difference), ``pairs``, ``grants`` and ``units``.
     ``mcc_undefined`` is the share of replicates without a defined R_K.
     """
     cores = pd.Categorical(pairs["core"])
@@ -504,6 +604,7 @@ def pair_agreement_table(
                     "kind": kind,
                     "pairs": int(sel.sum()),
                     "grants": int(pairs.loc[sel, "core"].nunique()),
+                    "units": int(pairs.loc[sel, "unit_id"].nunique()),
                     "jaccard": jc["estimate"],
                     "jaccard_lo": jc["lo"],
                     "jaccard_hi": jc["hi"],
@@ -553,11 +654,73 @@ def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFr
     return g
 
 
+LINK_COLUMNS = ["app_id", "core", "fy", "subproject_id", "abstract_key"]
+
+
+def read_subproject_links(raw_dir: Path, cores: set[str], years) -> pd.DataFrame:
+    """Bulk ExPORTER records of ``cores``: sub-project id and abstract key.
+
+    Reads ``RePORTER_PRJ_C_FY<year>.csv`` and ``RePORTER_PRJABS_C_FY<year>.zip``
+    in ``raw_dir`` (the unified dataset has neither SUBPROJECT_ID nor the
+    parents' abstracts). Returns ``LINK_COLUMNS``.
+    """
+    from scripts.abstract_loader import load_abstracts_for_year
+
+    cols = ["APPLICATION_ID", "CORE_PROJECT_NUM", "SUBPROJECT_ID"]
+    out = []
+    for fy in sorted(int(y) for y in years):
+        path = Path(raw_dir) / f"RePORTER_PRJ_C_FY{fy}.csv"
+        b = pd.read_csv(
+            path, usecols=cols, dtype=str, encoding="latin-1", low_memory=False
+        )
+        b = b[b["CORE_PROJECT_NUM"].isin(cores)]
+        text = load_abstracts_for_year(fy, Path(raw_dir))
+        if not text:
+            raise FileNotFoundError(f"no abstracts for FY{fy} in {raw_dir}")
+        app = b["APPLICATION_ID"].str.strip()
+        out.append(
+            pd.DataFrame(
+                {
+                    "app_id": app,
+                    "core": b["CORE_PROJECT_NUM"],
+                    "fy": fy,
+                    "subproject_id": b["SUBPROJECT_ID"].fillna("").str.strip(),
+                    "abstract_key": abstract_key(app.map(text)),
+                }
+            )
+        )
+    return pd.concat(out, ignore_index=True).drop_duplicates("app_id")
+
+
+def load_subproject_links(root: Path, pool: pd.DataFrame, raw_dir=None) -> pd.DataFrame:
+    """``read_subproject_links`` for the pool's sub-project cores, cached.
+
+    pool: ``pool_records`` (without relations). The table is kept in
+    ``data/derived/subproject_links/links.csv`` under ``root`` and rebuilt
+    when it does not hold every sub-project record of the pool. The bulk
+    files are read from ``raw_dir``, else ``NIH_RAW_DIR``, else ~/Downloads.
+    """
+    import os
+
+    path = Path(root) / "data/derived/subproject_links/links.csv"
+    need = set(pool.loc[pool["is_sub"], "app_id"])
+    if path.exists():
+        links = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if need <= set(links["app_id"]):
+            return links.astype({"fy": int})
+    raw = Path(raw_dir or os.environ.get("NIH_RAW_DIR") or Path.home() / "Downloads")
+    cores = set(pool.loc[pool["is_sub"], "core"])
+    links = read_subproject_links(raw, cores, pool["fy"].unique())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    links[LINK_COLUMNS].to_csv(path, index=False)
+    return links
+
+
 def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     """The report's three tables for one run in ``grading_report.RUNS``.
 
     ``unit_tables`` (records, grant_periods) plus ``pool``
-    (``pool_records``).
+    (``pool_records``, with sub-project units from the bulk files).
     """
     root = Path(root)
     spec = gr.RUNS[run]
@@ -580,6 +743,9 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
         ],
         low_memory=False,
     )
+    ics = sorted(sample["ADMINISTERING_IC"].astype(str).str.strip().unique())
+    links = load_subproject_links(root, pool_records(unified, ics))
+    relations = subproject_relations(links)
     records = assemble_grants(
         sample,
         status,
@@ -587,8 +753,9 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
         unified,
         screening.charts.IC_CODE_TO_NAME,
         screening.utils.grant_category,
+        relations,
     )
-    pool = pool_records(unified, sorted(records["ic"].unique()))
+    pool = pool_records(unified, ics, relations)
     return {**unit_tables(records, pool, rubric_order()), "pool": pool}
 
 
@@ -598,22 +765,31 @@ def build_grants(root: Path, run: str, screening) -> pd.DataFrame:
 
 
 def accounting_table(records: pd.DataFrame, units: pd.DataFrame) -> pd.DataFrame:
-    """Records sampled -> graded -> counted, then grants and grant-periods.
+    """Records sampled -> graded -> counted, then units and grant-periods.
 
-    records: ``assemble_grants``. units: ``grant_period_rows``. The Step 0
+    records: ``assemble_grants``. units: ``grant_period_rows``. A unit is a
+    grant or an own-unit sub-project of a multi-component grant. The Step 0
     rows count grant-periods; one whose records carry different outcomes is
     split equally among them, so the counts are rounded.
     """
     has = records["has_abstract"]
     valid = has & (records["status"] == "valid")
     counted = records["counted"]
+    sub = units["own_unit"]
     rows = [
         ("Records sampled (award-years and sub-projects)", len(records)),
         ("with an abstract (sent to the grader)", int(has.sum())),
         ("with a valid grade", int(valid.sum())),
         ("with a usable abstract (counted records)", int(counted.sum())),
-        ("Grants (core projects) these records belong to", units["core"].nunique()),
+        ("Grants and sub-projects these records belong to", units["unit_id"].nunique()),
+        ("of which grants (core projects)", units.loc[~sub, "unit_id"].nunique()),
+        (
+            "of which sub-projects of multi-component grants",
+            units.loc[sub, "unit_id"].nunique(),
+        ),
         ("Grant-periods (the unit of counts and shares)", units["unit"].nunique()),
+        ("of which grants", units.loc[~sub, "unit"].nunique()),
+        ("of which sub-projects", units.loc[sub, "unit"].nunique()),
     ]
     for s in STEP0_ORDER:
         n = units.loc[units["step0"] == s, "frac"].sum()
@@ -792,9 +968,10 @@ def dollar_table(
 ) -> pd.DataFrame:
     """Estimated dollars per code (and group): sum of record weight x dollars.
 
-    The unit is the award-year: every counted record with dollars counts, a
-    sub-project record only when its parent award-year is not in the pool
-    (``assemble_grants``'s ``dollars``). ``n`` is the number of such records
+    The unit is the award-year of a grant or of an own-unit sub-project:
+    every counted record with dollars counts (``pool_records``'s
+    ``dollars``: a sub-project unit's own cost; a parent's cost less its
+    sub-project units'). ``n`` is the number of such records
     in the cell. A cell resting on fewer than MIN_DENOM records is ``few``;
     it is ``small`` (``usd_shown`` missing) unless its code is in ``keep``.
     ``usd_share`` is the cell's share of its group's dollars.
@@ -1283,7 +1460,7 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
                 col_angle=angle,
             )
             notes = (
-                "Unit: a pair of gradings of the same grant in two fiscal years (sub-project records left out). "
+                "Unit: a pair of gradings of the same grant, or of the same sub-project, in two fiscal years. "
                 "Rows are the grade in the earlier fiscal year, columns the grade in the later one. The last "
                 "row and column are totals. Empty cells are zero. "
                 "Raw counts, not weighted. Hover over a cell for the rubric codes."
@@ -1631,8 +1808,8 @@ def surrogate_summary(tables: dict[str, pd.DataFrame]) -> dict:
     R = tables["records"]
     all_usd = float((R["weight"] * R["dollars"].fillna(0))[R["past_step0"]].sum())
     return {
-        "grants_n": int(hit["core"].nunique()),
-        "grants_of": int(P["core"].nunique()),
+        "grants_n": int(hit["unit_id"].nunique()),
+        "grants_of": int(P["unit_id"].nunique()),
         "units_n": int(hit["unit"].nunique()),
         "units_of": int(P["unit"].nunique()),
         "share": float(hit["weight"].sum() / P["weight"].sum()),
@@ -1690,11 +1867,14 @@ def build_figures(
     span = f"FY{int(R['fy'].min())}–{int(R['fy'].max())}"
     n_c, n_p = f"{C['unit'].nunique():,}", f"{P['unit'].nunique():,}"
     unit_g = (
-        f"Unit: the grant in a {BIN_YEARS}-fiscal-year period. A grant is counted in each period in which it has a "
-        "graded record, under the grade it has in that period."
+        f"Unit: grants and sub-projects of multi-component grants, per {BIN_YEARS}-fiscal-year period (a grant-period). "
+        "Each is counted in every period in which it has a graded record, under the grade it has in that period."
     )
     unit_t = unit_g
-    unit_d = "Unit: the award-year (one fiscal year of a grant); dollars are annual awards, added up over fiscal years."
+    unit_d = (
+        "Unit: the award-year (one fiscal year of a grant, or of a sub-project of a multi-component grant); dollars "
+        "are annual awards, added up over fiscal years."
+    )
     base_c = f"Weighted share of the {n_c} graded grant-periods (keyword-matched grants, {k} NIH institutes, {span})."
     base_p = f"Weighted share of the {n_p} grant-periods graded as biomarker research ({k} NIH institutes, {span})."
     hover = "Hover for rubric codes and raw counts."
@@ -1811,8 +1991,8 @@ def build_figures(
     dollar_note = (
         f"{unit_d} Estimates for the keyword-matched awards of these {k} institutes (sum of record weight × cost over "
         f"the graded sample), not exact totals. Nominal dollars, {span}. An award-year's dollars follow the grade of its "
-        "own abstract. A sub-project's cost is left out when its parent award-year is in the dataset, because the "
-        f"parent's total already holds it. An amount resting on fewer than {MIN_DENOM} graded award-years is not shown"
+        "own abstract. A sub-project counted as its own unit carries its own cost, and that cost is taken out of its "
+        f"parent award-year's total when the parent is in the dataset. An amount resting on fewer than {MIN_DENOM} graded award-years is not shown"
     )
     sur = surrogate_summary(tables)
     sur_code = ALWAYS_SHOWN[0]

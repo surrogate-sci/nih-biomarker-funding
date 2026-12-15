@@ -85,9 +85,12 @@ def fmt_table(df):
 
 N_SAMPLED = f"{len(R):,}"
 N_SAMPLED_GRANTS = f"{R.core.nunique():,}"
+N_SAMPLED_SUBUNITS = f"{R[R.own_unit].unit_id.nunique():,}"
 N_SENT = f"{int(R.has_abstract.sum()):,}"
 N_COUNTED = f"{int(R.counted.sum()):,}"
-N_GRANTS = f"{G.core.nunique():,}"
+N_GRANTS = f"{G[~G.own_unit].unit_id.nunique():,}"
+N_SUBUNITS = f"{G[G.own_unit].unit_id.nunique():,}"
+N_ALL_UNITS = f"{G.unit_id.nunique():,}"
 N_UNITS = f"{G.unit.nunique():,}"
 N_PAST = f"{P.unit.nunique():,}"
 N_INST = len(INST)
@@ -103,15 +106,20 @@ _U = G.groupby("unit").agg(k=("app_id", "size"), s0=("step0", "nunique"), d1=("d
 N_MULTI = f"{int((_U.k > 1).sum()):,}"
 N_DIFF0 = f"{int((_U.s0 > 1).sum()):,}"
 N_DIFF1 = f"{int((_U.d1 > 1).sum()):,}"
-N_MULTI_PERIOD = f"{int((G.groupby('core').period.nunique() > 1).sum()):,}"
+N_MULTI_PERIOD = f"{int((G.groupby('unit_id').period.nunique() > 1).sum()):,}"
 N_BOOT = 2000
 PAIRS = br.grading_pairs(R)
 AGREE = br.pair_agreement_table(PAIRS, n_boot=N_BOOT, seed=0)
 N_SUB = f"{int(R.is_sub.sum()):,}"
-N_SUB_OUT = f"{int((R.is_sub & R.parent_in_pool).sum()):,}"
+N_SUB_SAME = f"{int((R.relation == br.SAME).sum()):,}"
+N_SUB_NC = f"{int((R.relation == br.NOT_COMPARABLE).sum()):,}"
+N_SUB_NC_COUNTED = f"{int(((R.relation == br.NOT_COMPARABLE) & R.counted).sum()):,}"
+N_PARENT_ADJ = f"{int(R.parent_adjusted.sum()):,}"
+N_PARENT_ZERO = f"{int((R.parent_adjusted & (R.dollars.fillna(0) <= 0)).sum()):,}"
+N_PARENT_CLAMPED = f"{int(R.parent_clamped.sum()):,}"
 N_NOCOST = f"{int((R.cost_source == 'none').sum()):,}"
 RC = R[R.past_step0]
-USD_BEFORE = br.usd(float((RC.weight * RC.cost.fillna(0)).sum()))
+USD_BEFORE = br.usd(float((RC.weight * RC.dollars_before.fillna(0)).sum()))
 SUR = br.surrogate_summary(T)
 USD_ALL = br.usd(SUR["usd_of"])
 SUR_LABEL = br.label(br.ALWAYS_SHOWN[0])
@@ -123,7 +131,7 @@ CLIN_TAGS = ", ".join(f"\"{t}\"" for t in SC.utils.CLINICAL_TAGS)
 display(HTML(br.vega_bundle_html()))
 ```
 
-This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample. The sample has `{python} N_SAMPLED` records from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`; the `{python} N_SENT` with an abstract were sent to the grader. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year; the records belong to `{python} N_SAMPLED_GRANTS` grants (core projects). Grades are read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
+This report describes the rubric grades that **`{python} SPEC["model"]`** (`{python} SPEC["transport"]`) gave to the **`{python} SAMPLE["name"]`** sample. The sample has `{python} N_SAMPLED` records from `{python} N_INST` NIH institutes, fiscal years `{python} FY0`–`{python} FY1`; the `{python} N_SENT` with an abstract were sent to the grader. A record is one fiscal year of a grant, or one sub-project of a large award in one fiscal year; the records belong to `{python} N_SAMPLED_GRANTS` grants (core projects), and `{python} N_SAMPLED_SUBUNITS` sub-projects among them are counted as units of their own. Grades are read from `{python} SPEC["logs"][0].split("/")[1]`. Each grant's abstract was graded against `data/RUBRIC.md` on Step 0 and three dimensions: intended biomarker use (Dimension 1), research design (Dimension 2) and evidence strength for biomarker validity (Dimension 3). The grades are the model's; this report does not assess their accuracy.
 
 Every number and figure is computed when the report renders (`analysis/biomarker_report.qmd`, functions in `scripts/biomarker_report.py`).
 
@@ -131,15 +139,15 @@ Every number and figure is computed when the report renders (`analysis/biomarker
 
 Every figure shows all of its numbers at once; there are no filters. **Hover** over a bar, cell or point for the rubric code, the weighted share and the raw number of graded grant-periods behind it.
 
-- **Unit: the grant in a fiscal-year period.** A grant is a core project (`CORE_PROJECT_NUM`): all fiscal years and sub-projects of one award share it. Counts and shares count a grant once in each `{python} br.BIN_YEARS`-year period in which it was active, meaning it has a graded record in that period, under the grade its records carry in that period. No record is chosen to stand for a grant, so a grant graded differently in two periods is counted under each grade, once per period. The `{python} N_GRANTS` grants give `{python} N_UNITS` grant-periods; `{python} N_MULTI_PERIOD` grants appear in more than one period. All-years figures are built from the same grant-periods as the figures of change over time.
-- **Several records of one grant in one period.** `{python} N_MULTI` grant-periods have more than one graded record (other fiscal years of the period, or sub-projects). Each record then carries an equal share of the grant-period, under its own grade, institute and category. The records carry different Step 0 outcomes in `{python} N_DIFF0` of these grant-periods and different Dimension 1 codes in `{python} N_DIFF1`. How well a grant's gradings in different fiscal years agree is shown under "Grants counted".
-- **Unit of the dollar figures: the award-year.** Dollars are annual awards, added up over fiscal years; each award-year's dollars follow the grade of its own abstract.
+- **Unit: grants and sub-projects of multi-component grants, per fiscal-year period.** A grant is a core project (`CORE_PROJECT_NUM`): all its fiscal years share it. A multi-component grant (for example a P01, P50 or U54) also has sub-project records, each with its own `SUBPROJECT_ID`. A sub-project whose abstract differs from its parent grant's abstract in the same fiscal year is counted as a unit of its own, under its own grade, and is followed across fiscal years by its `SUBPROJECT_ID`. A sub-project record whose abstract is the same as its parent's (`{python} N_SUB_SAME` of the `{python} N_SUB` sampled sub-project records) is counted with the parent grant. `{python} N_SUB_NC` sampled sub-project records cannot be compared, because they or their parent have no abstract; they are treated as units of their own (`{python} N_SUB_NC_COUNTED` of them have a usable graded abstract and are counted). Counts and shares count each unit once in each `{python} br.BIN_YEARS`-year period in which it was active, meaning it has a graded record in that period, under the grade its records carry in that period; this is called a grant-period below. No record is chosen to stand for a unit, so one graded differently in two periods is counted under each grade, once per period. The `{python} N_GRANTS` grants and `{python} N_SUBUNITS` sub-projects give `{python} N_UNITS` grant-periods; `{python} N_MULTI_PERIOD` of them appear in more than one period. All-years figures are built from the same grant-periods as the figures of change over time.
+- **Several records of one unit in one period.** `{python} N_MULTI` grant-periods have more than one graded record (other fiscal years of the period, or a sub-project record counted with its parent). Each record then carries an equal share of the grant-period, under its own grade, institute and category. The records carry different Step 0 outcomes in `{python} N_DIFF0` of these grant-periods and different Dimension 1 codes in `{python} N_DIFF1`. How well gradings in different fiscal years agree is shown under "Grants counted".
+- **Unit of the dollar figures: the award-year.** An award-year is one fiscal year of a grant, or of a sub-project counted as its own unit. Dollars are annual awards, added up over fiscal years; each award-year's dollars follow the grade of its own abstract.
 
 - **Labels.** Figures use plain-English labels for the rubric's codes (for example "Prognostic: risk" for `prognostic_risk`). The labels follow the code names in `data/RUBRIC.md`; the full list is in the appendix.
 - **Code families.** The main figures group the codes of Dimensions 1 and 2 into families. `data/RUBRIC.md` has no family headings, so families follow its code names: codes that share their first word form a family (for example the three `prognostic_` codes), and every other code stands alone. The appendix repeats the main tables with every code.
 - **Order.** Institutes always appear in the same order. Codes appear in the order of `data/RUBRIC.md`. Dimension 3 runs weak to strong: `{python} " → ".join(br.label(c) for c in DIM3 if c not in br.DIM3_UNRANKED)`. "`{python} br.label(br.DIM3_UNRANKED[0])`" is shown last and is not ranked: the rubric defines it as a methodological contribution, "not direct validation of a specific biomarker".
 - **Weighted shares.** The sample drew records, separately in each institute and fiscal year, at `{python} RATES` of the available records depending on the institute, with at least `{python} br.MIN_PER_STRATUM` per institute-year (that minimum applies in `{python} N_FLOOR` of the `{python} N_CELLS` institute-years). A grant with many fiscal years or sub-projects in the dataset therefore had more chances to be drawn than a grant with one record. Each grant-period is weighted by 1 ÷ (the grant's chance of having at least one record of that period drawn), computed from the pool size and sample size of every institute-year of the period in which it has records; a small institute-level factor makes the counted grant-periods also stand for the sampled ones without a usable graded record. Grant-period weights range from 1.0 to `{python} f"{(G.weight / G.frac).max():.1f}"`. "`{python} br.POOLED`" means these `{python} N_INST` institutes together, not all of NIH.
-- **Dollars** are nominal (not adjusted for inflation). Each counted record is weighted by (records available in its institute-year) ÷ (counted records in its institute-year), `{python} f"{RW_MIN:.1f}"` to `{python} f"{RW_MAX:.1f}"`. Cost is `TOTAL_COST`. The `{python} N_SUB` sampled sub-project records carry `TOTAL_COST_SUB_PROJECT` instead; for `{python} N_SUB_OUT` of them the parent award-year is also in the dataset, and its `TOTAL_COST` already holds the sub-project, so their dollars are left out. The other sub-project records keep their dollars. `{python} N_NOCOST` sampled records have no cost and add nothing. With the sub-project dollars left in, the estimate for biomarker-research grants would be `{python} USD_BEFORE`; without them it is `{python} USD_ALL`.
+- **Dollars** are nominal (not adjusted for inflation). Each counted record is weighted by (records available in its institute-year) ÷ (counted records in its institute-year), `{python} f"{RW_MIN:.1f}"` to `{python} f"{RW_MAX:.1f}"`. Cost is `TOTAL_COST`; a sub-project record carries `TOTAL_COST_SUB_PROJECT`. A sub-project counted as its own unit keeps its own cost. Where its parent award-year is also in the dataset, the parent's `TOTAL_COST` already holds the sub-projects, so the costs of the award-year's sub-project units in the dataset are subtracted from the parent's cost, never below zero. This lowers the dollars of `{python} N_PARENT_ADJ` sampled parent award-years (`{python} N_PARENT_ZERO` of them to zero; in `{python} N_PARENT_CLAMPED` the sub-projects add up to more than the parent's total). A sub-project record counted with its parent has no dollars of its own when the parent award-year is in the dataset. `{python} N_NOCOST` sampled records have no cost and add nothing. Had the sub-projects' dollars stayed with their parent award-years, under the parents' grades, the estimate for biomarker research would be `{python} USD_BEFORE`; with each sub-project's dollars under its own grade it is `{python} USD_ALL`.
 - **Small groups.** A share is not shown when the group it is a share of has fewer than `{python} br.MIN_DENOM` graded grant-periods, and a dollar amount is not shown when it rests on fewer than `{python} br.MIN_DENOM` graded award-years. The exception is "`{python} SUR_LABEL`", which is always shown, with its n. No uncertainty intervals are drawn.
 - **Colour.** All colours come from `analysis/biomarker-screening/charts.py`. Shaded tables use its light-to-dark blue ramp: darker means a larger share or more dollars. Single-series bars and lines use its blue. The three Step 0 outcomes use three steps of the ramp, darkest for biomarker research. Clinical and Research have their own colours (Figure 13). Thin grey lines are the all-institute reference. Institutes are told apart by position and label, not by colour.
 
@@ -149,7 +157,7 @@ Every figure shows all of its numbers at once; there are no filters. **Hover** o
 fmt_table(br.accounting_table(R, G))
 ```
 
-**Records without a usable abstract are dropped from every count, share and dollar amount in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A record is *counted* when its abstract is usable and the grader returned valid rubric codes; a grant-period is counted when at least one of its records is. The Step 0 rows count grant-periods; a grant-period whose records carry different outcomes is split equally among them, so these rows are rounded. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grant-periods with a record graded as biomarker research.
+**Records without a usable abstract are dropped from every count, share and dollar amount in this report.** An abstract is unusable when it is missing, empty, a placeholder, or a repeat of the title. A record is *counted* when its abstract is usable and the grader returned valid rubric codes; a grant-period is counted when at least one of its records is. Grant-periods are those of grants and of sub-projects counted as their own unit. The Step 0 rows count grant-periods; a grant-period whose records carry different outcomes is split equally among them, so these rows are rounded. Step 0 of the rubric separates biomarker research from two exits: disease research without a biomarker component (`disease_non_biomarker`) and infrastructure or support (`not_applicable`). Dimensions 2 and 3 are not assigned to the two exits, so every figure about Dimensions 1–3 counts only the `{python} N_PAST` grant-periods with a record graded as biomarker research.
 
 ## Agreement between a grant's gradings in different fiscal years
 
@@ -167,8 +175,9 @@ for k, name in br.PAIR_TYPES.items():
     _cols[f"{name}: MCC"] = [_ci(_a[k].loc[d], "mcc") for d in br.PAIR_DIMS]
 fmt_table(pd.DataFrame(_cols))
 md(
-    f"A pair is two gradings of the same grant in different fiscal years; sub-project records are left out. "
-    f"There are {len(PAIRS):,} pairs. In {_n['identical'].pairs:,} of them (from {_n['identical'].grants:,} grants) "
+    f"A pair is two gradings of the same grant, or of the same sub-project counted as its own unit, in different fiscal "
+    f"years; a sub-project is never paired with its parent grant or with another sub-project. "
+    f"There are {len(PAIRS):,} pairs, {int(PAIRS.sub_unit.sum()):,} of them of sub-projects. In {_n['identical'].pairs:,} of the pairs (from {_n['identical'].grants:,} grants) "
     "the two abstracts are identical after collapsing whitespace, so the grader graded the same text twice (grader "
     f"test–retest). In the other {_n['changed'].pairs:,} (from {_n['changed'].grants:,} grants) the abstract changed, "
     "so a difference there is grader inconsistency plus any real change.\n\n"
@@ -178,8 +187,8 @@ md(
     "Jaccard uses the primary and secondary codes of Dimensions 1 and 2 together; MCC and the tables below use "
     "primary codes only. A grading that exits at Step 0 keeps its exit code as its code in Dimensions 1–3, so every "
     "pair is in every row. Codes are compared as graded, not as families. Neither measure is corrected for chance "
-    f"agreement. Intervals are 95% bootstrap intervals that resample grants and keep all pairs of a grant "
-    f"({N_BOOT:,} replicates), since a grant with three records makes three pairs. Counts are raw, not weighted.\n\n"
+    f"agreement. Intervals are 95% bootstrap intervals that resample grants and keep all pairs of a grant and of its "
+    f"sub-projects ({N_BOOT:,} replicates), since a grant with three records makes three pairs. Counts are raw, not weighted.\n\n"
     "**It is not known whether the differences among changed abstracts exceed grader inconsistency.**"
 )
 for f in br.pair_tables(PAIRS, ORDER, RAMP):
@@ -207,12 +216,12 @@ md(
     f"::: {{.callout-important}}\n## {SUR_LABEL}: {br.small_pct(SUR['share'])} of biomarker-research grant-periods, "
     f"{br.small_pct(SUR['usd_share'])} of the dollars\n\n"
     f"“{SUR_LABEL}” (`{br.ALWAYS_SHOWN[0]}`) is the primary intended use in records of **{SUR['grants_n']} of the "
-    f"{SUR['grants_of']:,}** sampled grants with a record graded as biomarker research ({SUR['units_n']} of "
+    f"{SUR['grants_of']:,}** sampled grants and sub-projects with a record graded as biomarker research ({SUR['units_n']} of "
     f"{SUR['units_of']:,} grant-periods). Weighted, that is **{br.small_pct(SUR['share'])}** of biomarker-research "
     f"grant-periods among the keyword-matched grants of these {N_INST} institutes in {FY0}–{FY1}. Their "
     f"{SUR['award_years_n']} graded award-years stand for an estimated "
     f"**{br.usd(SUR['usd'])}** of the {USD_ALL} awarded to biomarker-research grants (**{br.small_pct(SUR['usd_share'])}**). "
-    f"These estimates rest on {SUR['grants_n']} sampled grants, so their exact size is uncertain. "
+    f"These estimates rest on {SUR['grants_n']} sampled grants or sub-projects, so their exact size is uncertain. "
     "Only primary Dimension 1 codes are counted.\n:::"
 )
 show("dim1_by_institute")

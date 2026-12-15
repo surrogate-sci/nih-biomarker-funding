@@ -21,11 +21,17 @@ The sample drew records. A record is one fiscal year of a grant, or one sub-proj
 
 - **No record is chosen to stand for a grant** (Manjari, relayed 2026-12-15). The earlier rule (parent record, then latest fiscal year, then lowest id) is withdrawn: there is no basis for privileging one grading.
 - **Counts and shares: the grant in a 3-year period.** The periods are those of the trend figures. A grant is counted in each period in which it was active, meaning it has a counted sampled record in that period, under the grade its records carry in that period. A grant graded differently in two periods is counted under each grade, once per period. 16,164 grants give 18,359 grant-periods.
-- **Several records in one period** (1,693 of the 18,359 grant-periods; Step 0 differs in 348, the Dimension 1 code in 475): every counted record carries an equal share of the grant-period's weight, under its own grade, institute and Clinical/Research category. This is the builder's reading of "privilege no grading" and awaits confirmation. Raw n and the 30-grant threshold count distinct grant-periods.
+- **Several records in one period** (1,693 of the 18,359 grant-periods; Step 0 differs in 348, the Dimension 1 code in 475): every counted record carries an equal share of the grant-period's weight, under its own grade, institute and Clinical/Research category. Approved by Manjari (relayed 2026-12-15). Raw n and the 30-grant threshold count distinct grant-periods.
 - **All-years tables and figures** are built from the same grant-period rows, so a grant active in three periods counts three times.
-- **Dollars: the award-year** (unchanged). Annual dollars are added over fiscal years, and each award-year's dollars follow the grade of its own record.
-- **Sub-projects**: not yet treated separately. Manjari wants independent sub-projects (own aims, or another institution in a multi-site grant) kept as units and only non-independent pieces rolled up; the rule is not agreed. Measured first (abstract, PI and organisation against the parent), outside the report.
-- **Megagrants**: no separate treatment; a P01 or U54 is one core project like any other.
+- **Dollars: the award-year, or the sub-project in a fiscal year.** Annual dollars are added over fiscal years, and each record's dollars follow the grade of its own abstract.
+- **Sub-projects of multi-component grants are their own units** (Manjari, relayed 2026-12-15). Measured on the Dec 4 run: of the 2,758 sampled sub-project records, 2,640 differ from the parent's abstract (own units), 29 are the same (rolled in) and 89 cannot be compared (own units; 5 of them are counted records). The 20,408 counted records give 17,461 units (15,156 grants and 2,305 sub-projects) and 19,097 grant-periods (16,609 and 2,488). In the pool, 36,743 sub-project records differ, 445 are the same and 1,128 cannot be compared (718 of those in FY2007–08, where abstracts are missing).
+  - A sub-project record (one with a `SUBPROJECT_ID`) whose abstract differs from its parent's is its own unit, identified by parent core project + `SUBPROJECT_ID`. It is counted per fiscal-year period like any grant, under its own grade, and its inclusion probability is computed in the same way from the pool records of that sub-project.
+  - A sub-project record whose abstract equals the parent's (after collapsing whitespace) rolls into the parent grant's unit.
+  - A sub-project record that cannot be compared (it or every parent record of its award-year has no abstract) is its own unit; the count is flagged in the report's notes.
+  - The rule is applied per record. The pool's sub-project records are classified by the same rule from the bulk files, so a parent grant's inclusion probability no longer counts the records of its own-unit sub-projects.
+  - `SUBPROJECT_ID` and the parents' abstracts are not in the unified CSV. They are read from the bulk ExPORTER project files and abstract zips (`~/Downloads`, or `NIH_RAW_DIR`) by a repo function and cached in `data/derived/subproject_links/`.
+  - The parent is the record(s) of the same core project and fiscal year without a `SUBPROJECT_ID`.
+- **Megagrants**: a P01 or U54 is its parent grant plus one unit per sub-project, as above.
 
 ## Who is counted
 
@@ -33,8 +39,8 @@ The report opens with its only table: sampled → has abstract (217 do not) → 
 
 - **Step 0**: RUBRIC.md's three outcomes (biomarker research, `disease_non_biomarker`, `not_applicable`) are reported first, over all usable valid grants. Dim2 and Dim3 are null for the two exit codes, so every later figure counts only grants past Step 0 and says so in its caption.
 - **Sampling design**: records were drawn by institute × fiscal year at 5% (CA), 7% (large) or 10% (small), with a floor of 50 per cell that binds in 86 of 252 cells. N_h is the cell's pool in the unified CSV under the sampler's P30 rule; a test checks that the sampler's rule applied to N_h reproduces the sample's cell sizes.
-- **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted units also stand for the sampled ones without a counted record. The calculation is done per grant-period, from the period's records only; within a period the weights sum to about the number of core projects with a pool record in that period. All shares are weighted; pooled values describe these 12 institutes only.
-- **Dollars**: record weight (N_h ÷ counted records in the cell) × cost, in their own figures (4-5). Cost is `TOTAL_COST`. 2,758 sampled records are sub-projects and carry `TOTAL_COST_SUB_PROJECT` instead. For 1,776 of them the parent award-year is in the pool and its `TOTAL_COST` already holds the sub-project, so their dollars are set to zero; the other 982 keep theirs. This lowers the estimate for biomarker-research grants from $84.1B to $79.7B.
+- **Grant weights (option A)**: a grant with several records in the pool had several chances to be drawn. Its inclusion probability is 1 − P(none of its pool records was drawn), computed exactly from the pool size and sample size of each institute-year in which it has records (draws without replacement within a cell, independent across cells). Weight = 1 ÷ that probability, times an institute-level factor so that the counted units also stand for the sampled ones without a counted record. The calculation is done per grant-period, from the period's records only; within a period the weights sum to about the number of units (parent grants plus sub-project units) with a pool record in that period (checked on the Dec 4 run: 139,393 against 139,872 unit-periods in the pool; grants 120,157 against 120,153, sub-projects 19,237 against 19,719). All shares are weighted; pooled values describe these 12 institutes only.
+- **Dollars**: record weight (N_h ÷ counted records in the cell) × dollars, in their own figures (4-5). A parent record's cost is `TOTAL_COST`; a sub-project record's is `TOTAL_COST_SUB_PROJECT`. Each sub-project unit carries its own cost. Where the parent award-year is in the pool, the costs of its own-unit sub-project records in the pool are subtracted from the parent's cost, so nothing is counted twice; a parent never goes below zero (several parent records of one award-year shed the cost in proportion to their `TOTAL_COST`). A rolled-in sub-project record keeps zero dollars when its parent award-year is in the pool. Measured: summed over the pool the dollars are $141.21B before and $141.53B after; the $0.32B difference is the excess in the 465 parent award-years whose pool sub-projects add up to more than the parent's total. 9,420 pool parent records (7,727 award-years) shed cost, 1,247 of them to zero. In the sample, 682 parent records (669 award-years) shed cost, 71 to zero, 39 clamped. The estimate over all graded records moves from $142.5B to $142.6B, and for biomarker research from $79.7B to $78.0B, because sub-project dollars now follow the sub-project's own grade.
 - **Surrogate endpoints**: the report states prominently how small this category is (share of grants, grant count, dollars), and its row is always shown with its n, also where the small-n rule would hide it.
 - **Codes**: primary codes only [D9], shown in full, in RUBRIC.md order, under the rubric's names. No roll-ups unless Manjari defines them [D2–D4].
 - **Small cells**: hover always shows raw n. A share is hidden when its denominator has fewer than 30 graded grants; a dollar amount is hidden when it rests on fewer than 30 graded award-years. The surrogate-endpoint row is the exception. No intervals are drawn.
@@ -74,7 +80,7 @@ There is no grants/dollars toggle and no fiscal-year filter: dollars have figure
 
 ## Agreement between a grant's gradings in different fiscal years
 
-In the report's notes ("Grants counted"), from tested functions (`grading_pairs`, `pair_agreement_table`, `paired_counts` in `scripts/biomarker_report.py`; `jaccard`, `gorodkin_rk`, `cluster_bootstrap` in `scripts/agreement.py`). A pair is two counted records of the same core project in different fiscal years; sub-project records are excluded. Each pair is one of:
+In the report's notes ("Grants counted"), from tested functions (`grading_pairs`, `pair_agreement_table`, `paired_counts` in `scripts/biomarker_report.py`; `jaccard`, `gorodkin_rk`, `cluster_bootstrap` in `scripts/agreement.py`). A pair is two counted records of the same unit (a grant, or a sub-project counted as its own unit) in different fiscal years; a sub-project is never paired with its parent, and sub-project records rolled into their parent are left out. The bootstrap cluster stays the core project, so the pairs of a grant's sub-projects are resampled with it. Each pair is one of:
 
 - **(a) identical abstract** (after collapsing whitespace): the grader graded the same text twice, so this is grader test–retest;
 - **(b) changed abstract**: grader inconsistency plus any real change.
@@ -93,18 +99,18 @@ Jaccard is the set-based measure (primary and secondary codes); MCC and the pair
 
 **In the later LLM-evaluation report** (not built now): the full analysis, including the difference (b − a) with its interval and the full set of paired tables (Dimension 1 at code level, Dimensions 2 and 3). The same pairs serve it as a test–retest measure at no extra grading cost.
 
-Measured on the Dec 4 run: 3,138 pairs, 1,576 with identical abstracts (from 1,295 grants) and 1,562 with changed abstracts (from 945 grants); the same n in every row. A grant with three records makes three pairs, which is why the bootstrap resamples grants. No counted grading has an empty code set, and no secondary code repeats its primary. Estimate (95% interval):
+Measured on the Dec 4 run: 3,491 pairs (353 of them of sub-project units: 305 identical, 48 changed, all 48 changed ones with an unchanged project title), 1,881 with identical abstracts (from 1,490 grants) and 1,610 with changed abstracts (from 983 grants); the same n in every row. Without the sub-project pairs the table is that of the 3,138 grant pairs. A grant with three records makes three pairs, which is why the bootstrap resamples grants. No counted grading has an empty code set, and no secondary code repeats its primary. Estimate (95% interval):
 
 | Grade compared | Measure | (a) identical abstract | (b) changed abstract | (b) − (a) |
 |---|---|---|---|---|
-| Step 0 outcome | Mean Jaccard | 0.98 (0.97 to 0.99) | 0.91 (0.89 to 0.93) | -0.07 (-0.09 to -0.05) |
+| Step 0 outcome | Mean Jaccard | 0.98 (0.98 to 0.99) | 0.91 (0.89 to 0.93) | -0.07 (-0.09 to -0.05) |
 | Step 0 outcome | MCC | 0.97 (0.96 to 0.98) | 0.85 (0.82 to 0.88) | -0.12 (-0.15 to -0.09) |
-| Dimension 1 (intended use) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.77 (0.74 to 0.80) | -0.18 (-0.22 to -0.15) |
-| Dimension 1 (intended use) | MCC | 0.95 (0.93 to 0.96) | 0.73 (0.69 to 0.77) | -0.21 (-0.25 to -0.18) |
-| Dimension 2 (research design) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.75 to 0.80) | -0.17 (-0.20 to -0.14) |
-| Dimension 2 (research design) | MCC | 0.94 (0.92 to 0.95) | 0.75 (0.72 to 0.79) | -0.19 (-0.22 to -0.15) |
-| Dimension 3 (evidence strength) | Mean Jaccard | 0.96 (0.94 to 0.97) | 0.84 (0.82 to 0.87) | -0.11 (-0.14 to -0.09) |
-| Dimension 3 (evidence strength) | MCC | 0.94 (0.93 to 0.96) | 0.79 (0.75 to 0.82) | -0.16 (-0.19 to -0.12) |
+| Dimension 1 (intended use) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.74 to 0.81) | -0.17 (-0.21 to -0.14) |
+| Dimension 1 (intended use) | MCC | 0.95 (0.93 to 0.96) | 0.74 (0.70 to 0.78) | -0.21 (-0.25 to -0.17) |
+| Dimension 2 (research design) | Mean Jaccard | 0.95 (0.94 to 0.96) | 0.78 (0.76 to 0.81) | -0.17 (-0.20 to -0.14) |
+| Dimension 2 (research design) | MCC | 0.94 (0.93 to 0.95) | 0.76 (0.73 to 0.79) | -0.18 (-0.22 to -0.15) |
+| Dimension 3 (evidence strength) | Mean Jaccard | 0.96 (0.95 to 0.97) | 0.85 (0.82 to 0.87) | -0.11 (-0.14 to -0.08) |
+| Dimension 3 (evidence strength) | MCC | 0.94 (0.93 to 0.96) | 0.79 (0.76 to 0.82) | -0.15 (-0.19 to -0.12) |
 
 MCC was defined in every bootstrap replicate. The intervals of (b) − (a) are reported here and to the LLM-evaluation report only; the biomarker report shows (a) and (b) and does not interpret them.
 
@@ -119,12 +125,12 @@ Off-diagonal pairs, by type and dimension (a pair can appear in more than one ro
 
 | Primary code that differs | Identical abstract | Changed abstract |
 |---|---|---|
-| Step 0 outcome | 29 | 141 |
-| Dimension 1 (intended use) | 70 | 349 |
-| Dimension 2 (research design) | 81 | 322 |
-| Dimension 3 (evidence strength) | 70 | 246 |
+| Step 0 outcome | 34 | 142 |
+| Dimension 1 (intended use) | 84 | 350 |
+| Dimension 2 (research design) | 94 | 324 |
+| Dimension 3 (evidence strength) | 81 | 247 |
 
-Sub-project records and same-year records are not in these counts.
+Same-year records, sub-project records rolled into their parent, and parent-with-sub-project pairs are not in these counts.
 
 No sample is built or exported. Size, stratification and who judges are Manjari's call.
 
@@ -146,8 +152,8 @@ Altair (Vega-Lite), with Vega inlined through `vl-convert-python` so the HTML wo
 3. **Families**: collapse Dim1 by prefix (prognostic_, predictive_, stratification_, methods_) or Dim2 by prefix (observational, experimental, methods)?
 4. **Dim3**: ordered, or five unordered codes (plan: rubric order, no ordinal claim)?
 5. **Colours**: decided, relayed 2026-12-14 (one blue ramp from #0072B2). Still to confirm: ramp steps for the three Step 0 segments.
-6. **Weights**: decided, relayed 2026-12-14 (grant-level, option A). The record-selection rule is withdrawn (2026-12-15); the unit is the grant-period. Still to confirm: the equal split among several records of one grant in one period.
-7. **Dollars**: decided, relayed 2026-12-14 (annual award-year dollars, sub-project cost dropped where the parent award-year is in the pool, nominal).
+6. **Weights**: decided, relayed 2026-12-14 (grant-level, option A). The record-selection rule is withdrawn (2026-12-15); the unit is the grant-period. The equal split among several records of one unit in one period is approved (2026-12-15).
+7. **Dollars**: decided, relayed 2026-12-14 and 2026-12-15 (annual dollars, nominal; sub-project units carry their own cost, subtracted from the parent award-year where it is in the pool).
 8. **Small cells**: minimum denominator for showing a point; 3-year periods in the time figures; intervals wanted?
 9. **Secondary codes**: ignore (plan) or show?
 10. **Drill-down**: should clicking a point list example grants (title, RePORTER link)?

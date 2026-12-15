@@ -46,7 +46,14 @@ def _toy_unified():
     )
 
 
-def _toy():
+def _relations(relation=br.SAME):
+    """App 4 (the toy's one sub-project record) against its parent."""
+    return pd.DataFrame(
+        {"app_id": ["4"], "subproject_id": ["0001"], "relation": [relation]}
+    )
+
+
+def _toy(relation=br.SAME):
     unified = _toy_unified()
     sample = pd.DataFrame(
         {
@@ -93,11 +100,13 @@ def _toy():
             ],
         }
     )
-    return br.assemble_grants(sample, status, grades, unified, NAMES, _category)
+    return br.assemble_grants(
+        sample, status, grades, unified, NAMES, _category, _relations(relation)
+    )
 
 
-def _toy_pool():
-    return br.pool_records(_toy_unified(), ["CA", "EB"])
+def _toy_pool(relation=br.SAME):
+    return br.pool_records(_toy_unified(), ["CA", "EB"], _relations(relation))
 
 
 class TestRubricOrder(unittest.TestCase):
@@ -178,9 +187,9 @@ class TestGrantTable(unittest.TestCase):
     def test_accounting(self):
         g = _toy()
         t = br.accounting_table(g, br.grant_period_rows(g, _toy_pool()))
-        # 7 records ... 4 counted, in 3 grants = 3 grant-periods:
-        # 2 biomarker research, 1 exit
-        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 3, 2, 0, 1])
+        # 7 records ... 4 counted, in 3 units (3 grants, 0 sub-projects) =
+        # 3 grant-periods (3, 0): 2 biomarker research, 1 exit
+        self.assertEqual(t["count"].tolist(), [7, 6, 5, 4, 3, 3, 0, 3, 3, 0, 2, 0, 1])
 
     def test_cost_falls_back_to_sub_project(self):
         g = _toy().set_index("app_id")
@@ -189,16 +198,22 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(g.loc["4", "cost_source"], "TOTAL_COST_SUB_PROJECT")
         self.assertEqual(g.loc["3", "cost_source"], "none")
 
-    def test_sub_project_dollars_drop_when_parent_is_in_pool(self):
+    def test_rolled_in_sub_project_has_no_dollars_when_parent_is_in_pool(self):
         g = _toy().set_index("app_id")
         self.assertTrue(g.loc["4", "is_sub"] and g.loc["4", "parent_in_pool"])
+        self.assertFalse(g.loc["4", "own_unit"])
+        self.assertEqual(g.loc["4", "unit_id"], "B")
         self.assertEqual(g.loc["4", "dollars"], 0.0)  # cost stays 500
         self.assertEqual(g.loc["1", "dollars"], 100.0)
+        p = _toy_pool().set_index("app_id")
+        self.assertEqual(p.loc["6", "dollars"], 900.0)  # parent sheds nothing
+        self.assertFalse(p.loc["6", "parent_adjusted"])
         # the same sub-project keeps its dollars when no parent record exists
         u = _toy_unified()
         u.loc[u.APPLICATION_ID == 6, "TOTAL_COST"] = None
-        p = br.pool_records(u, ["CA", "EB"]).set_index("app_id")
+        p = br.pool_records(u, ["CA", "EB"], _relations()).set_index("app_id")
         self.assertFalse(p.loc["4", "parent_in_pool"])
+        self.assertEqual(p.loc["4", "dollars"], 500.0)
 
     def test_step0_and_category(self):
         g = _toy().set_index("app_id")
@@ -212,6 +227,120 @@ class TestGrantTable(unittest.TestCase):
         self.assertEqual(br.period_label(2004, 2004), "FY2004-06")
         self.assertEqual(br.period_label(2006, 2004), "FY2004-06")
         self.assertEqual(br.period_label(2024, 2004), "FY2022-24")
+
+
+class TestSubProjectUnits(unittest.TestCase):
+    def test_relations_compare_with_the_parent_of_the_same_year(self):
+        links = pd.DataFrame(
+            {
+                "app_id": list("123456789"),
+                "core": ["P"] * 6 + ["Q"] * 3,
+                "fy": [2020, 2020, 2020, 2020, 2021, 2021, 2020, 2020, 2020],
+                # P 2020: two parent records (a supplement), three sub-projects
+                "subproject_id": [
+                    "",
+                    "",
+                    "0001",
+                    "0002",
+                    "",
+                    "0001",
+                    "",
+                    "0001",
+                    "0002",
+                ],
+                "abstract_key": ["x", "y", "y", "z", "z", "", "", "q", "q"],
+            }
+        )
+        r = br.subproject_relations(links).set_index("app_id")["relation"]
+        self.assertEqual(r["3"], br.SAME)  # equals one of the two parents
+        self.assertEqual(r["4"], br.DIFFERS)  # 'z' is the parent's text in 2021 only
+        self.assertEqual(r["6"], br.NOT_COMPARABLE)  # no abstract of its own
+        self.assertEqual(r["8"], br.NOT_COMPARABLE)  # parent has no abstract
+        self.assertEqual(sorted(r.index), ["3", "4", "6", "8", "9"])
+
+    def test_own_abstract_makes_a_sub_project_its_own_unit(self):
+        for relation in (br.DIFFERS, br.NOT_COMPARABLE):
+            p = _toy_pool(relation).set_index("app_id")
+            self.assertTrue(p.loc["4", "own_unit"])
+            self.assertEqual(p.loc["4", "unit_id"], "B / 0001")
+            self.assertEqual(p.loc["6", "unit_id"], "B")
+        # a sub-project missing from the relations is its own unit too
+        p = br.pool_records(_toy_unified(), ["CA", "EB"]).set_index("app_id")
+        self.assertEqual(p.loc["4", "unit_id"], "B / record 4")
+        self.assertEqual(p.loc["4", "relation"], br.NOT_COMPARABLE)
+        self.assertEqual(p.loc["1", "relation"], "")
+
+    def test_sub_unit_carries_its_cost_and_the_parent_sheds_it(self):
+        p = _toy_pool(br.DIFFERS).set_index("app_id")
+        self.assertEqual(p.loc["4", "dollars"], 500.0)
+        self.assertEqual(p.loc["6", "dollars"], 400.0)  # 900 - 500
+        self.assertTrue(p.loc["6", "parent_adjusted"])
+        self.assertFalse(p.loc["6", "parent_clamped"])
+        self.assertEqual(p.loc["4", "dollars_before"], 0.0)
+        self.assertEqual(p.loc["6", "dollars_before"], 900.0)
+        # nothing is counted twice: the pool's dollars are unchanged
+        self.assertEqual(p["dollars"].sum(), p["dollars_before"].sum())
+        g = _toy(br.DIFFERS).set_index("app_id")
+        self.assertEqual(g.loc["4", "dollars"], 500.0)
+
+    def test_parent_never_goes_below_zero(self):
+        u = _toy_unified()
+        u.loc[u.APPLICATION_ID == 6, "TOTAL_COST"] = 300.0  # less than the 500
+        p = br.pool_records(u, ["CA", "EB"], _relations(br.DIFFERS)).set_index("app_id")
+        self.assertEqual(p.loc["6", "dollars"], 0.0)
+        self.assertTrue(p.loc["6", "parent_clamped"])
+        self.assertEqual(p.loc["4", "dollars"], 500.0)
+
+    def test_several_parent_records_shed_in_proportion(self):
+        u = _toy_unified()
+        u.loc[u.APPLICATION_ID == 7, ["CORE_PROJECT_NUM", "TOTAL_COST"]] = ["B", 100.0]
+        p = br.pool_records(u, ["CA", "EB"], _relations(br.DIFFERS)).set_index("app_id")
+        # parents 900 + 100 shed 500: each keeps half
+        self.assertAlmostEqual(p.loc["6", "dollars"], 450.0)
+        self.assertAlmostEqual(p.loc["7", "dollars"], 50.0)
+
+    def test_sub_unit_has_its_own_inclusion_probability(self):
+        r = _toy(br.DIFFERS)
+        r.loc[r.app_id == "4", ["unusable", "counted"]] = ["", True]
+        g = br.grant_period_rows(r, _toy_pool(br.DIFFERS)).set_index("app_id")
+        # the sub-project has 1 of CA's 8 pool records, 4 drawn
+        self.assertAlmostEqual(g.loc["4", "prob"], 0.5)
+        self.assertTrue(g.loc["4", "own_unit"])
+        self.assertEqual(g.loc["4", "unit"], "B / 0001 | FY2020-22")
+        t = br.accounting_table(r, g.reset_index())["count"].tolist()
+        self.assertEqual(t[4:10], [4, 3, 1, 4, 3, 1])  # units, then grant-periods
+
+    def test_bulk_links_are_read_and_cached(self):
+        import tempfile
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as d:
+            raw, root = Path(d) / "raw", Path(d) / "root"
+            raw.mkdir()
+            pd.DataFrame(
+                {
+                    "APPLICATION_ID": ["6", "4", "99"],
+                    "CORE_PROJECT_NUM": ["B", "B", "Z"],
+                    "SUBPROJECT_ID": [None, "0001", None],
+                }
+            ).to_csv(raw / "RePORTER_PRJ_C_FY2020.csv", index=False)
+            with zipfile.ZipFile(raw / "RePORTER_PRJABS_C_FY2020.zip", "w") as z:
+                z.writestr(
+                    "abs.csv",
+                    "APPLICATION_ID,ABSTRACT_TEXT\n6,overall  aims\n4,overall aims\n",
+                )
+            pool = br.pool_records(_toy_unified(), ["CA", "EB"])
+            links = br.load_subproject_links(root, pool, raw)
+            self.assertEqual(sorted(links["app_id"]), ["4", "6"])  # core Z left out
+            rel = br.subproject_relations(links).set_index("app_id")
+            self.assertEqual(rel.loc["4", "relation"], br.SAME)  # whitespace only
+            self.assertEqual(rel.loc["4", "subproject_id"], "0001")
+            # second call reads the cache: the bulk files are no longer needed
+            again = br.load_subproject_links(root, pool, Path(d) / "missing")
+            self.assertEqual(
+                br.subproject_relations(again).to_dict("list"),
+                br.subproject_relations(links).to_dict("list"),
+            )
 
 
 class TestGrantPeriods(unittest.TestCase):
@@ -279,6 +408,8 @@ class TestGradingPairs(unittest.TestCase):
                 "fy": [2011, 2010, 2012, 2010, 2011, 2010, 2010, 2010, 2011],
                 "counted": True,
                 "is_sub": [False] * 7 + [False, True],
+                "own_unit": False,
+                "unit_id": ["A", "A", "A", "B", "B", "C", "C", "D", "D"],
                 "abstract_key": ["x", "x", "y", "p", "p", "q", "q", "s", "s"],
                 "past_step0": [True, True, True, True, False, True, True, True, True],
                 "step0": ["biomarker research"] * 4
@@ -321,6 +452,22 @@ class TestGradingPairs(unittest.TestCase):
         self.assertEqual(self.pairs["core"].tolist().count("A"), 3)
         self.assertEqual(sorted(set(self.pairs["core"])), ["A", "B"])
         self.assertEqual(int(self.pairs.same_abstract.sum()), 2)  # A 2010-11, B
+
+    def test_sub_project_units_pair_with_themselves_only(self):
+        r = self.r.copy()
+        # D's 2011 record becomes a sub-project unit, with a 2012 record
+        r.loc[r.app_id == "9", ["own_unit", "unit_id"]] = [True, "D / 0001"]
+        more = r[r.app_id == "9"].assign(app_id="10", fy=2012, abstract_key="t")
+        p = br.grading_pairs(pd.concat([r, more], ignore_index=True))
+        d = p[p.core == "D"]
+        self.assertEqual(len(d), 1)  # never the parent (2010) with the sub
+        self.assertEqual(d.iloc[0].unit_id, "D / 0001")
+        self.assertTrue(d.iloc[0].sub_unit)
+        self.assertFalse(d.iloc[0].same_abstract)
+        self.assertEqual(int(p.sub_unit.sum()), 1)
+        t = br.pair_agreement_table(p, n_boot=20)
+        row = t[(t.dim == "step0") & (t.kind == "changed")].iloc[0]
+        self.assertEqual((row.pairs, row.grants, row.units), (3, 2, 2))
 
     def test_a_is_the_earlier_fiscal_year(self):
         self.assertTrue((self.pairs.fy_a < self.pairs.fy_b).all())
@@ -584,11 +731,11 @@ class TestFigures(_SmallDenominators):
                         )
 
     def test_every_figure_states_its_unit(self):
-        units = {"dim1_dollars": "award-year", "step0_over_time": "each period"}
+        units = {"dim1_dollars": "award-year", "step0_over_time": "every period"}
         self.assertNotIn("grade of one", " ".join(f["notes"] for f in self.figs))
         for f in self.figs:
             text = " ".join(self.specs[f["id"]]["title"]["subtitle"]) + f["notes"]
-            self.assertIn("Unit: the", text, f["id"])
+            self.assertIn("Unit: ", text, f["id"])
             if f["id"] in units:
                 self.assertIn(units[f["id"]], text, f["id"])
 
