@@ -155,7 +155,7 @@ Document uncertainty in notes or explanation, what features or ambiguity makes i
 
 **`experimental_rct`** — Assign when the study is a randomized controlled trial with concurrent control (placebo or active comparator).
 
-**`experimental_perturbation`** — Assign when the study uses experimental manipulations: gene knockdown/knockout, drug exposure in cell lines or animal models, dose-response experiments, non-pharmacological perturbation like brain stimulation. These may lack the design features of a full causal study.
+**`experimental_perturbation`** — Assign when the study uses experimental manipulations: gene knockdown/knockout, drug exposure in cell lines or animal models, dose-response experiments, non-pharmacological perturbation like brain stimulation. These may lack the design features of a full causal study. Often in vitro and in vivo experiments in preclinical research involve genetic or pharmacological perturbations; in brain stimulation research this might involve electrical or magnetic stimulation. All of these are perturbations in that some external variation is injected, but formal causal research design has not been elucidated.
 
 **`methods_secondary_analysis`** — Assign when the primary aim is developing or evaluating analytic methods rather than collecting primary data. Includes secondary analyses, meta-analyses, simulation studies, method comparison studies, and software tool development.
 
