@@ -1,0 +1,337 @@
+figure,row,r,c,seg,institute,step0,code,dim1_family,dim2_primary,dim3_code,share,usd,usd_share,usd_shown,n,n_denom,few,small
+1a_screening_grant_periods,All 12 institutes,,,Biomarker research,All 12 institutes,biomarker research,,,,,0.5589763048689286,,,,10681,19097,False,False
+1a_screening_grant_periods,All 12 institutes,,,Disease research without a biomarker component,All 12 institutes,disease_non_biomarker,,,,,0.2846566141919366,,,,5237,19097,False,False
+1a_screening_grant_periods,All 12 institutes,,,Infrastructure or support,All 12 institutes,not_applicable,,,,,0.1563670809391347,,,,3215,19097,False,False
+1a_screening_grant_periods,NCI (Cancer),,,Biomarker research,NCI,biomarker research,,,,,0.590599011479567,,,,2089,3552,False,False
+1a_screening_grant_periods,NCI (Cancer),,,Disease research without a biomarker component,NCI,disease_non_biomarker,,,,,0.2487885449438029,,,,855,3552,False,False
+1a_screening_grant_periods,NCI (Cancer),,,Infrastructure or support,NCI,not_applicable,,,,,0.1606124435766301,,,,613,3552,False,False
+1a_screening_grant_periods,NHLBI (Heart/Lung/Blood),,,Biomarker research,NHLBI,biomarker research,,,,,0.5719188864597498,,,,1206,2121,False,False
+1a_screening_grant_periods,NHLBI (Heart/Lung/Blood),,,Disease research without a biomarker component,NHLBI,disease_non_biomarker,,,,,0.3235343758639666,,,,666,2121,False,False
+1a_screening_grant_periods,NHLBI (Heart/Lung/Blood),,,Infrastructure or support,NHLBI,not_applicable,,,,,0.10454673767628364,,,,250,2121,False,False
+1a_screening_grant_periods,NIA (Aging),,,Biomarker research,NIA,biomarker research,,,,,0.596557908185171,,,,1106,1795,False,False
+1a_screening_grant_periods,NIA (Aging),,,Disease research without a biomarker component,NIA,disease_non_biomarker,,,,,0.2019871376911397,,,,326,1795,False,False
+1a_screening_grant_periods,NIA (Aging),,,Infrastructure or support,NIA,not_applicable,,,,,0.20145495412368936,,,,365,1795,False,False
+1a_screening_grant_periods,NIAID (Allergy/Infectious),,,Biomarker research,NIAID,biomarker research,,,,,0.4823774598221916,,,,757,1530,False,False
+1a_screening_grant_periods,NIAID (Allergy/Infectious),,,Disease research without a biomarker component,NIAID,disease_non_biomarker,,,,,0.3871983927267537,,,,571,1530,False,False
+1a_screening_grant_periods,NIAID (Allergy/Infectious),,,Infrastructure or support,NIAID,not_applicable,,,,,0.13042414745105468,,,,207,1530,False,False
+1a_screening_grant_periods,NIAMS (Arthritis/Musculoskeletal),,,Biomarker research,NIAMS,biomarker research,,,,,0.5289097210368853,,,,544,969,False,False
+1a_screening_grant_periods,NIAMS (Arthritis/Musculoskeletal),,,Disease research without a biomarker component,NIAMS,disease_non_biomarker,,,,,0.3569711984887546,,,,315,969,False,False
+1a_screening_grant_periods,NIAMS (Arthritis/Musculoskeletal),,,Infrastructure or support,NIAMS,not_applicable,,,,,0.11411908047436009,,,,111,969,False,False
+1a_screening_grant_periods,NIBIB (Biomedical Imaging),,,Biomarker research,NIBIB,biomarker research,,,,,0.6294802746525313,,,,678,1059,False,False
+1a_screening_grant_periods,NIBIB (Biomedical Imaging),,,Disease research without a biomarker component,NIBIB,disease_non_biomarker,,,,,0.1354581934084354,,,,143,1059,False,False
+1a_screening_grant_periods,NIBIB (Biomedical Imaging),,,Infrastructure or support,NIBIB,not_applicable,,,,,0.23506153193903329,,,,242,1059,False,False
+1a_screening_grant_periods,NICHD (Child Health),,,Biomarker research,NICHD,biomarker research,,,,,0.5243852640945758,,,,680,1293,False,False
+1a_screening_grant_periods,NICHD (Child Health),,,Disease research without a biomarker component,NICHD,disease_non_biomarker,,,,,0.24245582291917844,,,,303,1293,False,False
+1a_screening_grant_periods,NICHD (Child Health),,,Infrastructure or support,NICHD,not_applicable,,,,,0.23315891298624575,,,,317,1293,False,False
+1a_screening_grant_periods,NIDA (Drug Abuse),,,Biomarker research,NIDA,biomarker research,,,,,0.5429453328573153,,,,527,975,False,False
+1a_screening_grant_periods,NIDA (Drug Abuse),,,Disease research without a biomarker component,NIDA,disease_non_biomarker,,,,,0.317718538976571,,,,290,975,False,False
+1a_screening_grant_periods,NIDA (Drug Abuse),,,Infrastructure or support,NIDA,not_applicable,,,,,0.13933612816611365,,,,162,975,False,False
+1a_screening_grant_periods,NIDDK (Diabetes/Digestive),,,Biomarker research,NIDDK,biomarker research,,,,,0.5459588347484233,,,,799,1453,False,False
+1a_screening_grant_periods,NIDDK (Diabetes/Digestive),,,Disease research without a biomarker component,NIDDK,disease_non_biomarker,,,,,0.3087311704822939,,,,442,1453,False,False
+1a_screening_grant_periods,NIDDK (Diabetes/Digestive),,,Infrastructure or support,NIDDK,not_applicable,,,,,0.14530999476928275,,,,212,1453,False,False
+1a_screening_grant_periods,NIGMS (General Medical),,,Biomarker research,NIGMS,biomarker research,,,,,0.39669737973563335,,,,521,1339,False,False
+1a_screening_grant_periods,NIGMS (General Medical),,,Disease research without a biomarker component,NIGMS,disease_non_biomarker,,,,,0.35007096066171056,,,,455,1339,False,False
+1a_screening_grant_periods,NIGMS (General Medical),,,Infrastructure or support,NIGMS,not_applicable,,,,,0.25323165960265603,,,,368,1339,False,False
+1a_screening_grant_periods,NIMH (Mental Health),,,Biomarker research,NIMH,biomarker research,,,,,0.6398028029403162,,,,943,1429,False,False
+1a_screening_grant_periods,NIMH (Mental Health),,,Disease research without a biomarker component,NIMH,disease_non_biomarker,,,,,0.2377646006847444,,,,310,1429,False,False
+1a_screening_grant_periods,NIMH (Mental Health),,,Infrastructure or support,NIMH,not_applicable,,,,,0.1224325963749394,,,,177,1429,False,False
+1a_screening_grant_periods,NINDS (Neurological),,,Biomarker research,NINDS,biomarker research,,,,,0.5057913887150575,,,,831,1582,False,False
+1a_screening_grant_periods,NINDS (Neurological),,,Disease research without a biomarker component,NINDS,disease_non_biomarker,,,,,0.37464693008707756,,,,561,1582,False,False
+1a_screening_grant_periods,NINDS (Neurological),,,Infrastructure or support,NINDS,not_applicable,,,,,0.11956168119786487,,,,191,1582,False,False
+1b_screening_dollars,All 12 institutes,,,Biomarker research,All 12 institutes,biomarker research,,,,,0.5467124913610074,77975089745.19946,0.5467124913610074,77975089745.19946,11299,20247,False,False
+1b_screening_dollars,All 12 institutes,,,Disease research without a biomarker component,All 12 institutes,disease_non_biomarker,,,,,0.2292740748493393,32700307465.299446,0.2292740748493393,32700307465.299446,5511,20247,False,False
+1b_screening_dollars,All 12 institutes,,,Infrastructure or support,All 12 institutes,not_applicable,,,,,0.2240134337896533,31950006410.854668,0.2240134337896533,31950006410.854668,3437,20247,False,False
+1b_screening_dollars,NCI (Cancer),,,Biomarker research,NCI,biomarker research,,,,,0.563750151063199,21201103068.864243,0.563750151063199,21201103068.864243,2159,3681,False,False
+1b_screening_dollars,NCI (Cancer),,,Disease research without a biomarker component,NCI,disease_non_biomarker,,,,,0.18687178342512634,7027737258.405513,0.18687178342512634,7027737258.405513,884,3681,False,False
+1b_screening_dollars,NCI (Cancer),,,Infrastructure or support,NCI,not_applicable,,,,,0.24937806551167468,9378427766.371077,0.24937806551167468,9378427766.371077,638,3681,False,False
+1b_screening_dollars,NHLBI (Heart/Lung/Blood),,,Biomarker research,NHLBI,biomarker research,,,,,0.5679387922180599,10332158307.571327,0.5679387922180599,10332158307.571327,1264,2222,False,False
+1b_screening_dollars,NHLBI (Heart/Lung/Blood),,,Disease research without a biomarker component,NHLBI,disease_non_biomarker,,,,,0.28191850979602545,5128768650.704801,0.28191850979602545,5128768650.704801,698,2222,False,False
+1b_screening_dollars,NHLBI (Heart/Lung/Blood),,,Infrastructure or support,NHLBI,not_applicable,,,,,0.15014269798591454,2731453011.4377527,0.15014269798591454,2731453011.4377527,260,2222,False,False
+1b_screening_dollars,NIA (Aging),,,Biomarker research,NIA,biomarker research,,,,,0.634249675015299,10851361941.313501,0.634249675015299,10851361941.313501,1170,1884,False,False
+1b_screening_dollars,NIA (Aging),,,Disease research without a biomarker component,NIA,disease_non_biomarker,,,,,0.174850346230499,2991510232.0948896,0.174850346230499,2991510232.0948896,337,1884,False,False
+1b_screening_dollars,NIA (Aging),,,Infrastructure or support,NIA,not_applicable,,,,,0.1908999787542019,3266102996.4279194,0.1908999787542019,3266102996.4279194,377,1884,False,False
+1b_screening_dollars,NIAID (Allergy/Infectious),,,Biomarker research,NIAID,biomarker research,,,,,0.36004088392466926,6495716082.145914,0.36004088392466926,6495716082.145914,794,1619,False,False
+1b_screening_dollars,NIAID (Allergy/Infectious),,,Disease research without a biomarker component,NIAID,disease_non_biomarker,,,,,0.2620093414368728,4727069532.47023,0.2620093414368728,4727069532.47023,595,1619,False,False
+1b_screening_dollars,NIAID (Allergy/Infectious),,,Infrastructure or support,NIAID,not_applicable,,,,,0.3779497746384579,6818821247.745081,0.3779497746384579,6818821247.745081,230,1619,False,False
+1b_screening_dollars,NIAMS (Arthritis/Musculoskeletal),,,Biomarker research,NIAMS,biomarker research,,,,,0.5329067378319735,1948597871.496144,0.5329067378319735,1948597871.496144,604,1075,False,False
+1b_screening_dollars,NIAMS (Arthritis/Musculoskeletal),,,Disease research without a biomarker component,NIAMS,disease_non_biomarker,,,,,0.25608474815331495,936385599.4846011,0.25608474815331495,936385599.4846011,347,1075,False,False
+1b_screening_dollars,NIAMS (Arthritis/Musculoskeletal),,,Infrastructure or support,NIAMS,not_applicable,,,,,0.21100851401471155,771562286.7697239,0.21100851401471155,771562286.7697239,124,1075,False,False
+1b_screening_dollars,NIBIB (Biomedical Imaging),,,Biomarker research,NIBIB,biomarker research,,,,,0.6526254198127348,2296283450.205351,0.6526254198127348,2296283450.205351,719,1129,False,False
+1b_screening_dollars,NIBIB (Biomedical Imaging),,,Disease research without a biomarker component,NIBIB,disease_non_biomarker,,,,,0.14294396451820487,502952919.18613946,0.14294396451820487,502952919.18613946,155,1129,False,False
+1b_screening_dollars,NIBIB (Biomedical Imaging),,,Infrastructure or support,NIBIB,not_applicable,,,,,0.20443061566906032,719295671.3375536,0.20443061566906032,719295671.3375536,255,1129,False,False
+1b_screening_dollars,NICHD (Child Health),,,Biomarker research,NICHD,biomarker research,,,,,0.5629943851992084,3171828240.9963264,0.5629943851992084,3171828240.9963264,734,1406,False,False
+1b_screening_dollars,NICHD (Child Health),,,Disease research without a biomarker component,NICHD,disease_non_biomarker,,,,,0.19613184811335693,1104978222.0911965,0.19613184811335693,1104978222.0911965,321,1406,False,False
+1b_screening_dollars,NICHD (Child Health),,,Infrastructure or support,NICHD,not_applicable,,,,,0.24087376668743457,1357047664.7365315,0.24087376668743457,1357047664.7365315,351,1406,False,False
+1b_screening_dollars,NIDA (Drug Abuse),,,Biomarker research,NIDA,biomarker research,,,,,0.4778524798817655,2174190495.8082576,0.4778524798817655,2174190495.8082576,587,1080,False,False
+1b_screening_dollars,NIDA (Drug Abuse),,,Disease research without a biomarker component,NIDA,disease_non_biomarker,,,,,0.26178137387224976,1191084276.0374515,0.26178137387224976,1191084276.0374515,309,1080,False,False
+1b_screening_dollars,NIDA (Drug Abuse),,,Infrastructure or support,NIDA,not_applicable,,,,,0.26036614624598475,1184645103.7322414,0.26036614624598475,1184645103.7322414,184,1080,False,False
+1b_screening_dollars,NIDDK (Diabetes/Digestive),,,Biomarker research,NIDDK,biomarker research,,,,,0.5542246785524411,4605405749.259218,0.5542246785524411,4605405749.259218,837,1519,False,False
+1b_screening_dollars,NIDDK (Diabetes/Digestive),,,Disease research without a biomarker component,NIDDK,disease_non_biomarker,,,,,0.2845755278267404,2364719260.3815794,0.2845755278267404,2364719260.3815794,459,1519,False,False
+1b_screening_dollars,NIDDK (Diabetes/Digestive),,,Infrastructure or support,NIDDK,not_applicable,,,,,0.16119979362081863,1339511727.0124812,0.16119979362081863,1339511727.0124812,223,1519,False,False
+1b_screening_dollars,NIGMS (General Medical),,,Biomarker research,NIGMS,biomarker research,,,,,0.35147161814462,1769777995.0370433,0.35147161814462,1769777995.0370433,568,1465,False,False
+1b_screening_dollars,NIGMS (General Medical),,,Disease research without a biomarker component,NIGMS,disease_non_biomarker,,,,,0.2847545756486409,1433835211.5865993,0.2847545756486409,1433835211.5865993,492,1465,False,False
+1b_screening_dollars,NIGMS (General Medical),,,Infrastructure or support,NIGMS,not_applicable,,,,,0.3637738062067391,1831723656.0781212,0.3637738062067391,1831723656.0781212,405,1465,False,False
+1b_screening_dollars,NIMH (Mental Health),,,Biomarker research,NIMH,biomarker research,,,,,0.6960186751259656,7168022568.095841,0.6960186751259656,7168022568.095841,997,1510,False,False
+1b_screening_dollars,NIMH (Mental Health),,,Disease research without a biomarker component,NIMH,disease_non_biomarker,,,,,0.17270135616616947,1778583338.0344577,0.17270135616616947,1778583338.0344577,327,1510,False,False
+1b_screening_dollars,NIMH (Mental Health),,,Infrastructure or support,NIMH,not_applicable,,,,,0.1312799687078649,1352000760.9947906,0.1312799687078649,1352000760.9947906,186,1510,False,False
+1b_screening_dollars,NINDS (Neurological),,,Biomarker research,NINDS,biomarker research,,,,,0.5584923047350027,5960643974.4063015,0.5584923047350027,5960643974.4063015,866,1657,False,False
+1b_screening_dollars,NINDS (Neurological),,,Disease research without a biomarker component,NINDS,disease_non_biomarker,,,,,0.3291265865316535,3512682964.8219886,0.3291265865316535,3512682964.8219886,587,1657,False,False
+1b_screening_dollars,NINDS (Neurological),,,Infrastructure or support,NINDS,not_applicable,,,,,0.1123811087333438,1199414518.2113955,0.1123811087333438,1199414518.2113955,204,1657,False,False
+2_intended_use,,Susceptibility / risk,All 12,,All 12 institutes,,,susceptibility_risk,,,0.15252029206077233,,,,1710,10681,False,False
+2_intended_use,,Diagnostic,All 12,,All 12 institutes,,,diagnostic,,,0.22379919290437622,,,,2372,10681,False,False
+2_intended_use,,Monitoring,All 12,,All 12 institutes,,,monitoring,,,0.04107886178641303,,,,487,10681,False,False
+2_intended_use,,Prognostic (3 codes),All 12,,All 12 institutes,,,prognostic_*,,,0.11452364762677776,,,,1241,10681,False,False
+2_intended_use,,Predictive (3 codes),All 12,,All 12 institutes,,,predictive_*,,,0.10859367408048733,,,,1043,10681,False,False
+2_intended_use,,Pharmacodynamic,All 12,,All 12 institutes,,,pharmacodynamic,,,0.045386432696183907,,,,482,10681,False,False
+2_intended_use,,Target engagement,All 12,,All 12 institutes,,,target_engagement,,,0.01951922365274944,,,,194,10681,False,False
+2_intended_use,,Efficacy biomarker,All 12,,All 12 institutes,,,efficacy_biomarker,,,0.08989793123210556,,,,992,10681,False,False
+2_intended_use,,Safety,All 12,,All 12 institutes,,,safety,,,0.03342079283815933,,,,361,10681,False,False
+2_intended_use,,Surrogate endpoint,All 12,,All 12 institutes,,,surrogate_endpoint,,,0.00051059818061836,,,,5,10681,False,False
+2_intended_use,,Stratification (3 codes),All 12,,All 12 institutes,,,stratification_*,,,0.05857270136188083,,,,598,10681,False,False
+2_intended_use,,"Assay technology, use unspecified",All 12,,All 12 institutes,,,assay_technology_unspecified,,,0.02446621726054128,,,,299,10681,False,False
+2_intended_use,,Methods (2 codes),All 12,,All 12 institutes,,,methods_*,,,0.08771043431893469,,,,945,10681,False,False
+2_intended_use,,Susceptibility / risk,NCI,,NCI,,,susceptibility_risk,,,0.08130902485232962,,,,173,2089,False,False
+2_intended_use,,Diagnostic,NCI,,NCI,,,diagnostic,,,0.22372521358483338,,,,461,2089,False,False
+2_intended_use,,Monitoring,NCI,,NCI,,,monitoring,,,0.021799874396966658,,,,51,2089,False,False
+2_intended_use,,Prognostic (3 codes),NCI,,NCI,,,prognostic_*,,,0.11339357669351653,,,,244,2089,False,False
+2_intended_use,,Predictive (3 codes),NCI,,NCI,,,predictive_*,,,0.222064563841587,,,,464,2089,False,False
+2_intended_use,,Pharmacodynamic,NCI,,NCI,,,pharmacodynamic,,,0.06040861731115991,,,,128,2089,False,False
+2_intended_use,,Target engagement,NCI,,NCI,,,target_engagement,,,0.024666575513416458,,,,54,2089,False,False
+2_intended_use,,Efficacy biomarker,NCI,,NCI,,,efficacy_biomarker,,,0.05183135218208146,,,,116,2089,False,False
+2_intended_use,,Safety,NCI,,NCI,,,safety,,,0.029405940229621633,,,,62,2089,False,False
+2_intended_use,,Surrogate endpoint,NCI,,NCI,,,surrogate_endpoint,,,0.00047547786400276856,,,,1,2089,False,False
+2_intended_use,,Stratification (3 codes),NCI,,NCI,,,stratification_*,,,0.062091414797554575,,,,125,2089,False,False
+2_intended_use,,"Assay technology, use unspecified",NCI,,NCI,,,assay_technology_unspecified,,,0.014751056073909778,,,,26,2089,False,False
+2_intended_use,,Methods (2 codes),NCI,,NCI,,,methods_*,,,0.09407731265902013,,,,186,2089,False,False
+2_intended_use,,Susceptibility / risk,NHLBI,,NHLBI,,,susceptibility_risk,,,0.21854310822361445,,,,259,1206,False,False
+2_intended_use,,Diagnostic,NHLBI,,NHLBI,,,diagnostic,,,0.19494351815578315,,,,230,1206,False,False
+2_intended_use,,Monitoring,NHLBI,,NHLBI,,,monitoring,,,0.030976770499435022,,,,37,1206,False,False
+2_intended_use,,Prognostic (3 codes),NHLBI,,NHLBI,,,prognostic_*,,,0.16125339377536996,,,,195,1206,False,False
+2_intended_use,,Predictive (3 codes),NHLBI,,NHLBI,,,predictive_*,,,0.07428086789109813,,,,94,1206,False,False
+2_intended_use,,Pharmacodynamic,NHLBI,,NHLBI,,,pharmacodynamic,,,0.02528988539098347,,,,32,1206,False,False
+2_intended_use,,Target engagement,NHLBI,,NHLBI,,,target_engagement,,,0.009786781992218397,,,,12,1206,False,False
+2_intended_use,,Efficacy biomarker,NHLBI,,NHLBI,,,efficacy_biomarker,,,0.09715205518326746,,,,123,1206,False,False
+2_intended_use,,Safety,NHLBI,,NHLBI,,,safety,,,0.045009981683751595,,,,53,1206,False,False
+2_intended_use,,Surrogate endpoint,NHLBI,,NHLBI,,,surrogate_endpoint,,,0.0020875151728138794,,,,2,1206,False,False
+2_intended_use,,Stratification (3 codes),NHLBI,,NHLBI,,,stratification_*,,,0.05139786104773231,,,,68,1206,False,False
+2_intended_use,,"Assay technology, use unspecified",NHLBI,,NHLBI,,,assay_technology_unspecified,,,0.009891328109129504,,,,9,1206,False,False
+2_intended_use,,Methods (2 codes),NHLBI,,NHLBI,,,methods_*,,,0.07938693287480277,,,,96,1206,False,False
+2_intended_use,,Susceptibility / risk,NIA,,NIA,,,susceptibility_risk,,,0.2965751163142979,,,,358,1106,False,False
+2_intended_use,,Diagnostic,NIA,,NIA,,,diagnostic,,,0.25509140425978316,,,,257,1106,False,False
+2_intended_use,,Monitoring,NIA,,NIA,,,monitoring,,,0.036822526667436656,,,,48,1106,False,False
+2_intended_use,,Prognostic (3 codes),NIA,,NIA,,,prognostic_*,,,0.05576497597647403,,,,71,1106,False,False
+2_intended_use,,Predictive (3 codes),NIA,,NIA,,,predictive_*,,,0.02949911014640335,,,,28,1106,False,False
+2_intended_use,,Pharmacodynamic,NIA,,NIA,,,pharmacodynamic,,,0.03229609546401999,,,,39,1106,False,False
+2_intended_use,,Target engagement,NIA,,NIA,,,target_engagement,,,0.009761584990278818,,,,11,1106,False,False
+2_intended_use,,Efficacy biomarker,NIA,,NIA,,,efficacy_biomarker,,,0.13338473704531012,,,,140,1106,False,False
+2_intended_use,,Safety,NIA,,NIA,,,safety,,,0.017155748492873324,,,,16,1106,False,False
+2_intended_use,,Surrogate endpoint,NIA,,NIA,,,surrogate_endpoint,,,0.0009258150030393337,,,,1,1106,False,False
+2_intended_use,,Stratification (3 codes),NIA,,NIA,,,stratification_*,,,0.045141695057164914,,,,52,1106,False,False
+2_intended_use,,"Assay technology, use unspecified",NIA,,NIA,,,assay_technology_unspecified,,,0.011124719264926716,,,,13,1106,False,False
+2_intended_use,,Methods (2 codes),NIA,,NIA,,,methods_*,,,0.07645647131799163,,,,75,1106,False,False
+2_intended_use,,Susceptibility / risk,NIAID,,NIAID,,,susceptibility_risk,,,0.1447929089759622,,,,107,757,False,False
+2_intended_use,,Diagnostic,NIAID,,NIAID,,,diagnostic,,,0.28335365810839613,,,,212,757,False,False
+2_intended_use,,Monitoring,NIAID,,NIAID,,,monitoring,,,0.05317136218848449,,,,41,757,False,False
+2_intended_use,,Prognostic (3 codes),NIAID,,NIAID,,,prognostic_*,,,0.1535135424108295,,,,124,757,False,False
+2_intended_use,,Predictive (3 codes),NIAID,,NIAID,,,predictive_*,,,0.09375930156228708,,,,75,757,False,False
+2_intended_use,,Pharmacodynamic,NIAID,,NIAID,,,pharmacodynamic,,,0.04854049736437439,,,,35,757,False,False
+2_intended_use,,Target engagement,NIAID,,NIAID,,,target_engagement,,,0.013665167118112768,,,,8,757,False,False
+2_intended_use,,Efficacy biomarker,NIAID,,NIAID,,,efficacy_biomarker,,,0.06405382565503956,,,,49,757,False,False
+2_intended_use,,Safety,NIAID,,NIAID,,,safety,,,0.029306447869721548,,,,23,757,False,False
+2_intended_use,,Surrogate endpoint,NIAID,,NIAID,,,surrogate_endpoint,,,0.0,,,,0,757,False,False
+2_intended_use,,Stratification (3 codes),NIAID,,NIAID,,,stratification_*,,,0.07042346322329147,,,,51,757,False,False
+2_intended_use,,"Assay technology, use unspecified",NIAID,,NIAID,,,assay_technology_unspecified,,,0.012749522936420496,,,,9,757,False,False
+2_intended_use,,Methods (2 codes),NIAID,,NIAID,,,methods_*,,,0.03267030258708031,,,,28,757,False,False
+2_intended_use,,Susceptibility / risk,NINDS,,NINDS,,,susceptibility_risk,,,0.07856345696172547,,,,66,831,False,False
+2_intended_use,,Diagnostic,NINDS,,NINDS,,,diagnostic,,,0.22709977583214006,,,,191,831,False,False
+2_intended_use,,Monitoring,NINDS,,NINDS,,,monitoring,,,0.09618259075018486,,,,82,831,False,False
+2_intended_use,,Prognostic (3 codes),NINDS,,NINDS,,,prognostic_*,,,0.15142105002161982,,,,125,831,False,False
+2_intended_use,,Predictive (3 codes),NINDS,,NINDS,,,predictive_*,,,0.04907359301313971,,,,45,831,False,False
+2_intended_use,,Pharmacodynamic,NINDS,,NINDS,,,pharmacodynamic,,,0.042057767010944616,,,,31,831,False,False
+2_intended_use,,Target engagement,NINDS,,NINDS,,,target_engagement,,,0.022876512520008236,,,,19,831,False,False
+2_intended_use,,Efficacy biomarker,NINDS,,NINDS,,,efficacy_biomarker,,,0.15721826090030894,,,,129,831,False,False
+2_intended_use,,Safety,NINDS,,NINDS,,,safety,,,0.030876782597892897,,,,25,831,False,False
+2_intended_use,,Surrogate endpoint,NINDS,,NINDS,,,surrogate_endpoint,,,0.0,,,,0,831,False,False
+2_intended_use,,Stratification (3 codes),NINDS,,NINDS,,,stratification_*,,,0.05842155174348161,,,,45,831,False,False
+2_intended_use,,"Assay technology, use unspecified",NINDS,,NINDS,,,assay_technology_unspecified,,,0.015063192075185965,,,,15,831,False,False
+2_intended_use,,Methods (2 codes),NINDS,,NINDS,,,methods_*,,,0.07114546657336776,,,,63,831,False,False
+2_intended_use,,Susceptibility / risk,NIMH,,NIMH,,,susceptibility_risk,,,0.25675119814531816,,,,255,943,False,False
+2_intended_use,,Diagnostic,NIMH,,NIMH,,,diagnostic,,,0.14317210082983295,,,,129,943,False,False
+2_intended_use,,Monitoring,NIMH,,NIMH,,,monitoring,,,0.02765851269207381,,,,28,943,False,False
+2_intended_use,,Prognostic (3 codes),NIMH,,NIMH,,,prognostic_*,,,0.09225602922897257,,,,87,943,False,False
+2_intended_use,,Predictive (3 codes),NIMH,,NIMH,,,predictive_*,,,0.06618022877403892,,,,71,943,False,False
+2_intended_use,,Pharmacodynamic,NIMH,,NIMH,,,pharmacodynamic,,,0.035682590560638584,,,,33,943,False,False
+2_intended_use,,Target engagement,NIMH,,NIMH,,,target_engagement,,,0.03863892731554943,,,,29,943,False,False
+2_intended_use,,Efficacy biomarker,NIMH,,NIMH,,,efficacy_biomarker,,,0.09175615139690267,,,,89,943,False,False
+2_intended_use,,Safety,NIMH,,NIMH,,,safety,,,0.017858067800403266,,,,15,943,False,False
+2_intended_use,,Surrogate endpoint,NIMH,,NIMH,,,surrogate_endpoint,,,0.0,,,,0,943,False,False
+2_intended_use,,Stratification (3 codes),NIMH,,NIMH,,,stratification_*,,,0.11654144018680762,,,,112,943,False,False
+2_intended_use,,"Assay technology, use unspecified",NIMH,,NIMH,,,assay_technology_unspecified,,,0.02194199099003818,,,,18,943,False,False
+2_intended_use,,Methods (2 codes),NIMH,,NIMH,,,methods_*,,,0.09156276207942383,,,,79,943,False,False
+2_intended_use,,Susceptibility / risk,NIDDK,,NIDDK,,,susceptibility_risk,,,0.17046743555291824,,,,137,799,False,False
+2_intended_use,,Diagnostic,NIDDK,,NIDDK,,,diagnostic,,,0.22055193692342515,,,,179,799,False,False
+2_intended_use,,Monitoring,NIDDK,,NIDDK,,,monitoring,,,0.05534326766506762,,,,41,799,False,False
+2_intended_use,,Prognostic (3 codes),NIDDK,,NIDDK,,,prognostic_*,,,0.1782902559720785,,,,155,799,False,False
+2_intended_use,,Predictive (3 codes),NIDDK,,NIDDK,,,predictive_*,,,0.07103172635580554,,,,55,799,False,False
+2_intended_use,,Pharmacodynamic,NIDDK,,NIDDK,,,pharmacodynamic,,,0.039656517744250545,,,,34,799,False,False
+2_intended_use,,Target engagement,NIDDK,,NIDDK,,,target_engagement,,,0.007863564819416344,,,,7,799,False,False
+2_intended_use,,Efficacy biomarker,NIDDK,,NIDDK,,,efficacy_biomarker,,,0.1258616430114162,,,,98,799,False,False
+2_intended_use,,Safety,NIDDK,,NIDDK,,,safety,,,0.030450410868695214,,,,22,799,False,False
+2_intended_use,,Surrogate endpoint,NIDDK,,NIDDK,,,surrogate_endpoint,,,0.0,,,,0,799,False,False
+2_intended_use,,Stratification (3 codes),NIDDK,,NIDDK,,,stratification_*,,,0.057433797729794914,,,,44,799,False,False
+2_intended_use,,"Assay technology, use unspecified",NIDDK,,NIDDK,,,assay_technology_unspecified,,,0.006674660605519644,,,,8,799,False,False
+2_intended_use,,Methods (2 codes),NIDDK,,NIDDK,,,methods_*,,,0.03637478275161215,,,,23,799,False,False
+2_intended_use,,Susceptibility / risk,NICHD,,NICHD,,,susceptibility_risk,,,0.21558265771068189,,,,153,680,False,False
+2_intended_use,,Diagnostic,NICHD,,NICHD,,,diagnostic,,,0.18437732195478762,,,,124,680,False,False
+2_intended_use,,Monitoring,NICHD,,NICHD,,,monitoring,,,0.056393078511664134,,,,40,680,False,False
+2_intended_use,,Prognostic (3 codes),NICHD,,NICHD,,,prognostic_*,,,0.09927283359887464,,,,72,680,False,False
+2_intended_use,,Predictive (3 codes),NICHD,,NICHD,,,predictive_*,,,0.0904953363951051,,,,58,680,False,False
+2_intended_use,,Pharmacodynamic,NICHD,,NICHD,,,pharmacodynamic,,,0.055740517072571376,,,,44,680,False,False
+2_intended_use,,Target engagement,NICHD,,NICHD,,,target_engagement,,,0.011576984527221956,,,,8,680,False,False
+2_intended_use,,Efficacy biomarker,NICHD,,NICHD,,,efficacy_biomarker,,,0.102087692833011,,,,73,680,False,False
+2_intended_use,,Safety,NICHD,,NICHD,,,safety,,,0.0673357704835135,,,,42,680,False,False
+2_intended_use,,Surrogate endpoint,NICHD,,NICHD,,,surrogate_endpoint,,,0.0,,,,0,680,False,False
+2_intended_use,,Stratification (3 codes),NICHD,,NICHD,,,stratification_*,,,0.046080860454026096,,,,31,680,False,False
+2_intended_use,,"Assay technology, use unspecified",NICHD,,NICHD,,,assay_technology_unspecified,,,0.005612317941250556,,,,4,680,False,False
+2_intended_use,,Methods (2 codes),NICHD,,NICHD,,,methods_*,,,0.0654446285172922,,,,40,680,False,False
+2_intended_use,,Susceptibility / risk,NIGMS,,NIGMS,,,susceptibility_risk,,,0.028736530083459392,,,,17,521,False,False
+2_intended_use,,Diagnostic,NIGMS,,NIGMS,,,diagnostic,,,0.21972518708527766,,,,114,521,False,False
+2_intended_use,,Monitoring,NIGMS,,NIGMS,,,monitoring,,,0.01419150749964913,,,,7,521,False,False
+2_intended_use,,Prognostic (3 codes),NIGMS,,NIGMS,,,prognostic_*,,,0.07407863473198503,,,,40,521,False,False
+2_intended_use,,Predictive (3 codes),NIGMS,,NIGMS,,,predictive_*,,,0.08496391062106166,,,,47,521,False,False
+2_intended_use,,Pharmacodynamic,NIGMS,,NIGMS,,,pharmacodynamic,,,0.0274229475486646,,,,16,521,False,False
+2_intended_use,,Target engagement,NIGMS,,NIGMS,,,target_engagement,,,0.009961656471114522,,,,4,521,False,False
+2_intended_use,,Efficacy biomarker,NIGMS,,NIGMS,,,efficacy_biomarker,,,0.04652503335163641,,,,22,521,False,False
+2_intended_use,,Safety,NIGMS,,NIGMS,,,safety,,,0.060018062189056955,,,,28,521,False,False
+2_intended_use,,Surrogate endpoint,NIGMS,,NIGMS,,,surrogate_endpoint,,,0.0,,,,0,521,False,False
+2_intended_use,,Stratification (3 codes),NIGMS,,NIGMS,,,stratification_*,,,0.03635350350076452,,,,16,521,False,False
+2_intended_use,,"Assay technology, use unspecified",NIGMS,,NIGMS,,,assay_technology_unspecified,,,0.15194298020862787,,,,74,521,False,False
+2_intended_use,,Methods (2 codes),NIGMS,,NIGMS,,,methods_*,,,0.2460800467087022,,,,138,521,False,False
+2_intended_use,,Susceptibility / risk,NIDA,,NIDA,,,susceptibility_risk,,,0.18133102206202525,,,,99,527,False,False
+2_intended_use,,Diagnostic,NIDA,,NIDA,,,diagnostic,,,0.10751349912952676,,,,53,527,False,False
+2_intended_use,,Monitoring,NIDA,,NIDA,,,monitoring,,,0.0418253007702293,,,,22,527,False,False
+2_intended_use,,Prognostic (3 codes),NIDA,,NIDA,,,prognostic_*,,,0.07063177079207056,,,,44,527,False,False
+2_intended_use,,Predictive (3 codes),NIDA,,NIDA,,,predictive_*,,,0.09563950572257147,,,,58,527,False,False
+2_intended_use,,Pharmacodynamic,NIDA,,NIDA,,,pharmacodynamic,,,0.1121309834632312,,,,59,527,False,False
+2_intended_use,,Target engagement,NIDA,,NIDA,,,target_engagement,,,0.020808475142897513,,,,10,527,False,False
+2_intended_use,,Efficacy biomarker,NIDA,,NIDA,,,efficacy_biomarker,,,0.12603220178536753,,,,62,527,False,False
+2_intended_use,,Safety,NIDA,,NIDA,,,safety,,,0.10560314755889677,,,,58,527,False,False
+2_intended_use,,Surrogate endpoint,NIDA,,NIDA,,,surrogate_endpoint,,,0.0,,,,0,527,False,False
+2_intended_use,,Stratification (3 codes),NIDA,,NIDA,,,stratification_*,,,0.024025586878941713,,,,16,527,False,False
+2_intended_use,,"Assay technology, use unspecified",NIDA,,NIDA,,,assay_technology_unspecified,,,0.050139169803386764,,,,21,527,False,False
+2_intended_use,,Methods (2 codes),NIDA,,NIDA,,,methods_*,,,0.06431933689085523,,,,30,527,False,False
+2_intended_use,,Susceptibility / risk,NIBIB,,NIBIB,,,susceptibility_risk,,,0.01258168703218799,,,,7,678,False,False
+2_intended_use,,Diagnostic,NIBIB,,NIBIB,,,diagnostic,,,0.41921341434058657,,,,294,678,False,False
+2_intended_use,,Monitoring,NIBIB,,NIBIB,,,monitoring,,,0.07094795969859177,,,,45,678,False,False
+2_intended_use,,Prognostic (3 codes),NIBIB,,NIBIB,,,prognostic_*,,,0.015199492259763778,,,,9,678,False,False
+2_intended_use,,Predictive (3 codes),NIBIB,,NIBIB,,,predictive_*,,,0.024708847971101577,,,,18,678,False,False
+2_intended_use,,Pharmacodynamic,NIBIB,,NIBIB,,,pharmacodynamic,,,0.02636295649874665,,,,16,678,False,False
+2_intended_use,,Target engagement,NIBIB,,NIBIB,,,target_engagement,,,0.039577272823765164,,,,25,678,False,False
+2_intended_use,,Efficacy biomarker,NIBIB,,NIBIB,,,efficacy_biomarker,,,0.01091717572280979,,,,8,678,False,False
+2_intended_use,,Safety,NIBIB,,NIBIB,,,safety,,,0.011405285968890453,,,,6,678,False,False
+2_intended_use,,Surrogate endpoint,NIBIB,,NIBIB,,,surrogate_endpoint,,,0.0,,,,0,678,False,False
+2_intended_use,,Stratification (3 codes),NIBIB,,NIBIB,,,stratification_*,,,0.007671875269351785,,,,6,678,False,False
+2_intended_use,,"Assay technology, use unspecified",NIBIB,,NIBIB,,,assay_technology_unspecified,,,0.1422981413717329,,,,96,678,False,False
+2_intended_use,,Methods (2 codes),NIBIB,,NIBIB,,,methods_*,,,0.2191158910424716,,,,152,678,False,False
+2_intended_use,,Susceptibility / risk,NIAMS,,NIAMS,,,susceptibility_risk,,,0.13580334984024367,,,,79,544,False,False
+2_intended_use,,Diagnostic,NIAMS,,NIAMS,,,diagnostic,,,0.23996170072264736,,,,128,544,False,False
+2_intended_use,,Monitoring,NIAMS,,NIAMS,,,monitoring,,,0.07187315558116172,,,,45,544,False,False
+2_intended_use,,Prognostic (3 codes),NIAMS,,NIAMS,,,prognostic_*,,,0.1227132030673356,,,,75,544,False,False
+2_intended_use,,Predictive (3 codes),NIAMS,,NIAMS,,,predictive_*,,,0.052294800571657786,,,,30,544,False,False
+2_intended_use,,Pharmacodynamic,NIAMS,,NIAMS,,,pharmacodynamic,,,0.03407775095391697,,,,15,544,False,False
+2_intended_use,,Target engagement,NIAMS,,NIAMS,,,target_engagement,,,0.011823068127340132,,,,7,544,False,False
+2_intended_use,,Efficacy biomarker,NIAMS,,NIAMS,,,efficacy_biomarker,,,0.16410522525455798,,,,83,544,False,False
+2_intended_use,,Safety,NIAMS,,NIAMS,,,safety,,,0.022922686239860303,,,,11,544,False,False
+2_intended_use,,Surrogate endpoint,NIAMS,,NIAMS,,,surrogate_endpoint,,,0.0009980296314475061,,,,1,544,False,False
+2_intended_use,,Stratification (3 codes),NIAMS,,NIAMS,,,stratification_*,,,0.05962160425862682,,,,32,544,False,False
+2_intended_use,,"Assay technology, use unspecified",NIAMS,,NIAMS,,,assay_technology_unspecified,,,0.008923140877044652,,,,6,544,False,False
+2_intended_use,,Methods (2 codes),NIAMS,,NIAMS,,,methods_*,,,0.07488228487415947,,,,35,544,False,False
+3_design_by_evidence,,Observational: retrospective,Correlational,,,,,,observational_retrospective,correlational,0.8816197831711178,,,,1008,1147,False,False
+3_design_by_evidence,,Observational: retrospective,"Experimental, | weak",,,,,,observational_retrospective,experimental_weak,0.056617426909718625,,,,66,1147,False,False
+3_design_by_evidence,,Observational: retrospective,"Causal, | preclinical",,,,,,observational_retrospective,causal_preclinical,0.05067062168166129,,,,63,1147,False,False
+3_design_by_evidence,,Observational: retrospective,"Causal, | clinical",,,,,,observational_retrospective,causal_clinical,0.011092168237502273,,,,10,1147,False,False
+3_design_by_evidence,,Observational: retrospective,Methods for | causal validation,,,,,,observational_retrospective,methods_for_causal,0.0,,,,0,1147,False,False
+3_design_by_evidence,,Observational: cross-sectional,Correlational,,,,,,observational_crosssectional,correlational,0.948497738131023,,,,1808,1910,False,False
+3_design_by_evidence,,Observational: cross-sectional,"Experimental, | weak",,,,,,observational_crosssectional,experimental_weak,0.036059252864875116,,,,75,1910,False,False
+3_design_by_evidence,,Observational: cross-sectional,"Causal, | preclinical",,,,,,observational_crosssectional,causal_preclinical,0.015070456947425617,,,,28,1910,False,False
+3_design_by_evidence,,Observational: cross-sectional,"Causal, | clinical",,,,,,observational_crosssectional,causal_clinical,0.0003725520566763059,,,,1,1910,False,False
+3_design_by_evidence,,Observational: cross-sectional,Methods for | causal validation,,,,,,observational_crosssectional,methods_for_causal,0.0,,,,0,1910,False,False
+3_design_by_evidence,,Observational: cohort,Correlational,,,,,,observational_cohort,correlational,0.9554141038500341,,,,1338,1408,False,False
+3_design_by_evidence,,Observational: cohort,"Experimental, | weak",,,,,,observational_cohort,experimental_weak,0.029443077355683397,,,,50,1408,False,False
+3_design_by_evidence,,Observational: cohort,"Causal, | preclinical",,,,,,observational_cohort,causal_preclinical,0.011813922571675106,,,,18,1408,False,False
+3_design_by_evidence,,Observational: cohort,"Causal, | clinical",,,,,,observational_cohort,causal_clinical,0.0033288962226074264,,,,5,1408,False,False
+3_design_by_evidence,,Observational: cohort,Methods for | causal validation,,,,,,observational_cohort,methods_for_causal,0.0,,,,0,1408,False,False
+3_design_by_evidence,,Observational: longitudinal,Correlational,,,,,,observational_longitudinal,correlational,0.873672348329951,,,,649,731,False,False
+3_design_by_evidence,,Observational: longitudinal,"Experimental, | weak",,,,,,observational_longitudinal,experimental_weak,0.11646034365779098,,,,75,731,False,False
+3_design_by_evidence,,Observational: longitudinal,"Causal, | preclinical",,,,,,observational_longitudinal,causal_preclinical,0.008352625251907966,,,,8,731,False,False
+3_design_by_evidence,,Observational: longitudinal,"Causal, | clinical",,,,,,observational_longitudinal,causal_clinical,0.0015146827603500434,,,,1,731,False,False
+3_design_by_evidence,,Observational: longitudinal,Methods for | causal validation,,,,,,observational_longitudinal,methods_for_causal,0.0,,,,0,731,False,False
+3_design_by_evidence,,Observational: case-cohort,Correlational,,,,,,observational_case_cohort,correlational,0.9544781508308402,,,,104,110,False,False
+3_design_by_evidence,,Observational: case-cohort,"Experimental, | weak",,,,,,observational_case_cohort,experimental_weak,0.034549492689471856,,,,4,110,False,False
+3_design_by_evidence,,Observational: case-cohort,"Causal, | preclinical",,,,,,observational_case_cohort,causal_preclinical,0.008152408615746088,,,,1,110,False,False
+3_design_by_evidence,,Observational: case-cohort,"Causal, | clinical",,,,,,observational_case_cohort,causal_clinical,0.0028199478639417412,,,,1,110,False,False
+3_design_by_evidence,,Observational: case-cohort,Methods for | causal validation,,,,,,observational_case_cohort,methods_for_causal,0.0,,,,0,110,False,False
+3_design_by_evidence,,Observational: quasi,Correlational,,,,,,observational_quasi,correlational,,,,,8,22,True,True
+3_design_by_evidence,,Observational: quasi,"Experimental, | weak",,,,,,observational_quasi,experimental_weak,,,,,3,22,True,True
+3_design_by_evidence,,Observational: quasi,"Causal, | preclinical",,,,,,observational_quasi,causal_preclinical,,,,,2,22,True,True
+3_design_by_evidence,,Observational: quasi,"Causal, | clinical",,,,,,observational_quasi,causal_clinical,,,,,9,22,True,True
+3_design_by_evidence,,Observational: quasi,Methods for | causal validation,,,,,,observational_quasi,methods_for_causal,,,,,0,22,True,True
+3_design_by_evidence,,Experimental: single-arm,Correlational,,,,,,experimental_singlearm,correlational,0.002762073044099589,,,,1,447,False,False
+3_design_by_evidence,,Experimental: single-arm,"Experimental, | weak",,,,,,experimental_singlearm,experimental_weak,0.9818832618394349,,,,436,447,False,False
+3_design_by_evidence,,Experimental: single-arm,"Causal, | preclinical",,,,,,experimental_singlearm,causal_preclinical,0.009958674760347277,,,,7,447,False,False
+3_design_by_evidence,,Experimental: single-arm,"Causal, | clinical",,,,,,experimental_singlearm,causal_clinical,0.005395990356118266,,,,3,447,False,False
+3_design_by_evidence,,Experimental: single-arm,Methods for | causal validation,,,,,,experimental_singlearm,methods_for_causal,0.0,,,,0,447,False,False
+3_design_by_evidence,,Experimental: randomized controlled trial,Correlational,,,,,,experimental_rct,correlational,0.00424094500264228,,,,2,754,False,False
+3_design_by_evidence,,Experimental: randomized controlled trial,"Experimental, | weak",,,,,,experimental_rct,experimental_weak,0.9282520025324842,,,,702,754,False,False
+3_design_by_evidence,,Experimental: randomized controlled trial,"Causal, | preclinical",,,,,,experimental_rct,causal_preclinical,0.0037950923093488273,,,,3,754,False,False
+3_design_by_evidence,,Experimental: randomized controlled trial,"Causal, | clinical",,,,,,experimental_rct,causal_clinical,0.06371196015552459,,,,51,754,False,False
+3_design_by_evidence,,Experimental: randomized controlled trial,Methods for | causal validation,,,,,,experimental_rct,methods_for_causal,0.0,,,,0,754,False,False
+3_design_by_evidence,,Experimental: perturbation,Correlational,,,,,,experimental_perturbation,correlational,0.07451249810667585,,,,231,3037,False,False
+3_design_by_evidence,,Experimental: perturbation,"Experimental, | weak",,,,,,experimental_perturbation,experimental_weak,0.7270062604870308,,,,2259,3037,False,False
+3_design_by_evidence,,Experimental: perturbation,"Causal, | preclinical",,,,,,experimental_perturbation,causal_preclinical,0.19782789555463526,,,,558,3037,False,False
+3_design_by_evidence,,Experimental: perturbation,"Causal, | clinical",,,,,,experimental_perturbation,causal_clinical,0.0006533458516581694,,,,2,3037,False,False
+3_design_by_evidence,,Experimental: perturbation,Methods for | causal validation,,,,,,experimental_perturbation,methods_for_causal,0.0,,,,0,3037,False,False
+3_design_by_evidence,,Methods / secondary analysis,Correlational,,,,,,methods_secondary_analysis,correlational,0.9141222444249637,,,,1071,1175,False,False
+3_design_by_evidence,,Methods / secondary analysis,"Experimental, | weak",,,,,,methods_secondary_analysis,experimental_weak,0.05426231015904631,,,,66,1175,False,False
+3_design_by_evidence,,Methods / secondary analysis,"Causal, | preclinical",,,,,,methods_secondary_analysis,causal_preclinical,0.0034816809607466433,,,,5,1175,False,False
+3_design_by_evidence,,Methods / secondary analysis,"Causal, | clinical",,,,,,methods_secondary_analysis,causal_clinical,0.003483500773181695,,,,5,1175,False,False
+3_design_by_evidence,,Methods / secondary analysis,Methods for | causal validation,,,,,,methods_secondary_analysis,methods_for_causal,0.024650263682061573,,,,30,1175,False,False
+4_surrogate_endpoint,,Diagnostic,,,,,,diagnostic,,,,15415143041.841766,0.19769317473329098,15415143041.841766,2481,11299,False,False
+4_surrogate_endpoint,,Susceptibility / risk,,,,,,susceptibility_risk,,,,13845088292.416704,0.17755783722286866,13845088292.416704,1805,11299,False,False
+4_surrogate_endpoint,,Prognostic (3 codes),,,,,,prognostic_*,,,,9113805990.445013,0.11688099392031931,9113805990.445013,1311,11299,False,False
+4_surrogate_endpoint,,Predictive (3 codes),,,,,,predictive_*,,,,8530853278.225957,0.10940485360263606,8530853278.225957,1114,11299,False,False
+4_surrogate_endpoint,,Efficacy biomarker,,,,,,efficacy_biomarker,,,,7986502328.917822,0.10242376578232165,7986502328.917822,1035,11299,False,False
+4_surrogate_endpoint,,Methods (2 codes),,,,,,methods_*,,,,5536349663.3300085,0.07100151704116317,5536349663.3300085,998,11299,False,False
+4_surrogate_endpoint,,Stratification (3 codes),,,,,,stratification_*,,,,4872102210.924422,0.062482803506159125,4872102210.924422,626,11299,False,False
+4_surrogate_endpoint,,Pharmacodynamic,,,,,,pharmacodynamic,,,,4032249908.989022,0.05171202652238392,4032249908.989022,503,11299,False,False
+4_surrogate_endpoint,,Monitoring,,,,,,monitoring,,,,3196756236.0337563,0.04099714724894644,3196756236.0337563,516,11299,False,False
+4_surrogate_endpoint,,Safety,,,,,,safety,,,,2328652260.264004,0.029864053608317485,2328652260.264004,387,11299,False,False
+4_surrogate_endpoint,,Target engagement,,,,,,target_engagement,,,,1585257170.5416117,0.020330302609740922,1585257170.5416117,205,11299,False,False
+4_surrogate_endpoint,,"Assay technology, use unspecified",,,,,,assay_technology_unspecified,,,,1361605190.4802704,0.017462053521574785,1361605190.4802704,312,11299,False,False
+4_surrogate_endpoint,,Surrogate endpoint,,,,,,surrogate_endpoint,,,,170724172.78910977,0.002189470680277356,170724172.78910977,6,11299,True,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical","All 12 | n=10,681",,All 12 institutes,,causal_preclinical,,,,0.07003104549413182,,,,692,10681,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical","NCI | n=2,089",,NCI,,causal_preclinical,,,,0.1231103026091437,,,,264,2089,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical","NHLBI | n=1,206",,NHLBI,,causal_preclinical,,,,0.08464010008437296,,,,100,1206,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical","NIA | n=1,106",,NIA,,causal_preclinical,,,,0.03391482059120452,,,,34,1106,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIAID | n=757,,NIAID,,causal_preclinical,,,,0.07874300003225632,,,,64,757,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NINDS | n=831,,NINDS,,causal_preclinical,,,,0.04993504396376999,,,,45,831,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIMH | n=943,,NIMH,,causal_preclinical,,,,0.024196835455399964,,,,27,943,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIDDK | n=799,,NIDDK,,causal_preclinical,,,,0.05319124946605799,,,,48,799,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NICHD | n=680,,NICHD,,causal_preclinical,,,,0.040547605328432185,,,,31,680,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIGMS | n=521,,NIGMS,,causal_preclinical,,,,0.062290019605341855,,,,35,521,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIDA | n=527,,NIDA,,causal_preclinical,,,,0.019334411706594924,,,,12,527,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIBIB | n=678,,NIBIB,,causal_preclinical,,,,0.003511560770986282,,,,3,678,False,False
+5_preclinical_rct_by_institute,,"Evidence: causal, preclinical",NIAMS | n=544,,NIAMS,,causal_preclinical,,,,0.05155294995992068,,,,29,544,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,"All 12 | n=10,681",,All 12 institutes,,experimental_rct,,,,0.06550410411562188,,,,754,10681,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,"NCI | n=2,089",,NCI,,experimental_rct,,,,0.04488550183614639,,,,102,2089,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,"NHLBI | n=1,206",,NHLBI,,experimental_rct,,,,0.09159070473577235,,,,119,1206,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,"NIA | n=1,106",,NIA,,experimental_rct,,,,0.08410222264234596,,,,96,1106,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIAID | n=757,,NIAID,,experimental_rct,,,,0.037992959803313825,,,,32,757,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NINDS | n=831,,NINDS,,experimental_rct,,,,0.0246534554968859,,,,28,831,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIMH | n=943,,NIMH,,experimental_rct,,,,0.08022045229579006,,,,79,943,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIDDK | n=799,,NIDDK,,experimental_rct,,,,0.12530959822073742,,,,98,799,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NICHD | n=680,,NICHD,,experimental_rct,,,,0.11658156047405757,,,,80,680,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIGMS | n=521,,NIGMS,,experimental_rct,,,,0.020867211036280794,,,,10,521,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIDA | n=527,,NIDA,,experimental_rct,,,,0.13723294816041848,,,,73,527,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIBIB | n=678,,NIBIB,,experimental_rct,,,,0.0038311269283226343,,,,2,678,False,False
+5_preclinical_rct_by_institute,,Design: randomized controlled trial,NIAMS | n=544,,NIAMS,,experimental_rct,,,,0.05926404301108702,,,,35,544,False,False
