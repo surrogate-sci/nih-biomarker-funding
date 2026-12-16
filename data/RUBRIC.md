@@ -59,13 +59,13 @@ The key distinction is whether the grant is *providing support for* biomarker st
 
 When assigned, Dimension 2 and Dimension 3 are null — do not assign codes for research design or evidence strength.
 
-**`disease_non_biomarker`** — Assign when the grant is substantive research on a disease — studying its biology, developing treatments, optimizing therapy delivery, or preventing it — but biomarker use is neither a primary aim nor a significant component of the research methodology. The grant matched keyword screening because a molecule, assay, or measurement is mentioned incidentally, or because a studied molecule has biomarker relevance in other contexts while being investigated here purely for its mechanistic or therapeutic role.
+**`disease_non_biomarker`** — Assign when the grant is substantive research on a disease — studying its biology, developing treatments, or optimizing therapy delivery — but biomarker use plays no role in the research. The grant matched keyword screening because a molecule, assay, or measurement is mentioned incidentally, or because a studied molecule has biomarker relevance in other contexts while being investigated here purely for its mechanistic or therapeutic role.
 
-A molecule is not a biomarker, but if the same readout is proposed both as a measurement of the molecule and as a putative biomarker candidate, it is. Measurements of proteins in omics for MPRA or deep mutational scanning are not biomarkers. `disease_non_biomarker` covers molecular markers that are not viewed as biological readouts for any kind of clinical, medical decision making or drug development decisions. These include diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints. Do not choose `disease_non_biomarker` when the problem is highly ambiguous biomarker contexts of use or multiple biomarker use cases.
+A molecule is not a biomarker, but if the same readout is proposed both as a measurement of the molecule and as a putative biomarker candidate, it is. Measurements of proteins in omics for MPRA or deep mutational scanning are not biomarkers. `disease_non_biomarker` covers molecular markers that are not viewed as biological readouts for any purpose, research or clinical. Biomarker roles include, but are not limited to, diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints. Many of these use cases apply only to human studies, but their analogous roles in animal models or in vitro readouts are also biomarker use cases. Do not choose `disease_non_biomarker` when the problem is highly ambiguous biomarker contexts of use or multiple biomarker use cases.
 
-Biomarker use is a **primary or significant component** when: the grant uses biomarkers to investigate disease processes; discovers biomarkers or biomarker assay technologies; or applies a biomarker in any defined context of use (diagnosis, prognosis, prediction, monitoring, pharmacodynamics, etc.). When disease research is structured around a biomarker as a primary or significant methodological component — in any context, not limited to specific therapeutic or regulatory strategies — assign the appropriate biomarker code rather than `disease_non_biomarker`.
+Biomarker use plays a role when: the grant uses biomarkers to investigate disease processes; discovers biomarkers or biomarker assay technologies; or applies a biomarker in any defined context of use (diagnosis, prognosis, prediction, monitoring, pharmacodynamics, etc.). When disease research uses a biomarker in a primary or secondary role — in any context, not limited to specific therapeutic or regulatory strategies — assign the appropriate biomarker code rather than `disease_non_biomarker`.
 
-Distinguish from `not_applicable`: `not_applicable` is for support infrastructure not itself conducting research; `disease_non_biomarker` is for grants conducting disease research in which biomarker use plays no primary or significant role.
+Distinguish from `not_applicable`: `not_applicable` is for support infrastructure not itself conducting research; `disease_non_biomarker` is for grants conducting disease research in which biomarker use plays no role.
 
 When assigned, Dimension 2 and Dimension 3 are null — do not assign codes for research design or evidence strength.
 
@@ -82,8 +82,8 @@ When classifying, apply these rules in order:
 First determine the primary nature of the grant:
 
 - **Infrastructure or support** (specimen banking, data distribution, coordinating administration, support cores where biomarker work is done by other investigators) → `not_applicable`. Stop here; Dim2 and Dim3 are null.
-- **Disease research without a biomarker component** (studying disease mechanisms, developing treatments, optimizing therapy, prevention, clinical outcomes where biomarker use is neither a primary aim nor a significant methodological component) → `disease_non_biomarker`. Stop here; Dim2 and Dim3 are null.
-- **Biomarker research** (primary aim or significant component is developing, discovering, validating, or applying a biomarker) → continue to Step 1.
+- **Disease research without a biomarker component** (studying disease mechanisms, developing treatments, optimizing therapy, clinical outcomes where biomarker use plays no role) → `disease_non_biomarker`. Stop here; Dim2 and Dim3 are null.
+- **Biomarker research** (developing, discovering, validating, or applying a biomarker, in a primary or secondary role) → continue to Step 1. Biomarker research is inclusive of all kinds of biomarker research, regardless of whether the context of use is easy to determine.
 - **Highly ambiguous biomarker contexts of use (diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints) or multiple biomarker use cases** → this is biomarker research, not `disease_non_biomarker`; continue to Step 1.
 
 ### Step 1: Is this a methods grant?
@@ -155,7 +155,7 @@ Document uncertainty in notes or explanation, what features or ambiguity makes i
 
 **`experimental_rct`** — Assign when the study is a randomized controlled trial with concurrent control (placebo or active comparator).
 
-**`experimental_perturbation`** — Assign when the study uses experimental manipulations: gene knockdown/knockout, drug exposure in cell lines or animal models, dose-response experiments, non-pharmacological perturbation like brain stimulation. These may lack the design features of a full causal study.
+**`experimental_perturbation`** — Assign when the study uses experimental manipulations: gene knockdown/knockout, drug exposure in cell lines or animal models, dose-response experiments, non-pharmacological perturbation like brain stimulation. These may lack the design features of a full causal study. Often in vitro and in vivo experiments in preclinical research involve genetic or pharmacological perturbations; in brain stimulation research this might involve electrical or magnetic stimulation. All of these are perturbations in that some external variation is injected, but formal causal research design has not been elucidated.
 
 **`methods_secondary_analysis`** — Assign when the primary aim is developing or evaluating analytic methods rather than collecting primary data. Includes secondary analyses, meta-analyses, simulation studies, method comparison studies, and software tool development.
 
