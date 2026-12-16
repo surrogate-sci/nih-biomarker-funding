@@ -65,23 +65,32 @@ def drawn(chart) -> pd.DataFrame:
     return pd.DataFrame(spec["datasets"][name])
 
 
-# Executive-summary figures S1-S2: plain names for groups of Dimension 1 codes.
-# Each group is a set of the report's intended-use families; a group's share is
-# the sum of its families' shares (same weights, same unit).
+# Executive-summary figures S1-S2: a plain-English name for each of the
+# report's intended-use families, one name per family (no families merged).
+# assay_technology_unspecified has no plain name: it stays in the share
+# denominator but is not drawn.
 PLAIN_USE = {
     "diagnostic": "Diagnosis",
     "susceptibility_risk": "Risk / susceptibility",
     "prognostic_*": "Prognosis",
     "predictive_*": "Predicting treatment response",
-    "efficacy_biomarker": "Measuring a treatment's effect",
-    "pharmacodynamic": "Measuring a treatment's effect",
-    "target_engagement": "Measuring a treatment's effect",
+    "efficacy_biomarker": "Treatment efficacy",
+    "pharmacodynamic": "Pharmacodynamic",
+    "target_engagement": "Target engagement",
     "monitoring": "Monitoring",
     "safety": "Safety",
+    "stratification_*": "Stratification",
+    "methods_*": "Quantitative methods",
     "surrogate_endpoint": "Surrogate endpoint",
-    "stratification_*": "Other",
-    "assay_technology_unspecified": "Other",
-    "methods_*": "Other",
+}
+NOT_DRAWN = "assay_technology_unspecified"
+# Evidence levels weakest -> strongest: warm to cool Okabe-Ito hues from
+# analysis/biomarker-screening/charts.py (validate_palette.js: all PASS).
+ALIGNMENT_COLORS = {
+    "correlational": "#D55E00",
+    "experimental_weak": "#E69F00",
+    "causal_preclinical": "#56B4E9",
+    "causal_clinical": "#0072B2",
 }
 PLAIN_ALIGNMENT = {
     "correlational": "Correlational",
@@ -106,12 +115,13 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
     plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial"]})
     d1 = br.dim1_use_codes(order)
     fam = br.code_families(d1)
-    g = P.assign(use=P["dim1_primary"].map(fam).map(PLAIN_USE))
-    uses = list(dict.fromkeys(PLAIN_USE.values()))
-    s1 = br.share_table(g, "use", uses)
-    rank = s1[s1["use"] != "Other"].sort_values("share", ascending=False)
-    rows = [*rank["use"], "Other"]
-    s1 = s1.set_index("use").loc[rows].reset_index()
+    g = P.assign(use=P["dim1_primary"].map(fam).map(lambda f: PLAIN_USE.get(f, f)))
+    # Denominator: every biomarker-research grant-period, the undrawn family
+    # included; shares are not renormalised after it is dropped.
+    s1 = br.share_table(g, "use", [*PLAIN_USE.values(), NOT_DRAWN])
+    s1 = s1[s1["use"] != NOT_DRAWN].sort_values("share", ascending=False)
+    rows = list(s1["use"])
+    s1 = s1.reset_index(drop=True)
 
     def frame(fig, title):
         fig.text(
@@ -164,20 +174,13 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
         )
     )
 
-    # S2: 100% stacked bar per use, ordered ramp for the alignment levels -----
+    # S2: 100% stacked bar per use, warm-to-cool hues weakest to strongest ---
     levels = br.dim3_order(order)
     s2 = br.share_table(
         g, "dim3_code", levels, by="use", by_order=rows, keep=("Surrogate endpoint",)
     )
-    ramp = sc.charts.SEQUENTIAL_BLUE
-    colors = {
-        "correlational": ramp[0],
-        "experimental_weak": ramp[2],
-        "causal_preclinical": ramp[3],
-        "causal_clinical": ramp[5],
-        "methods_for_causal": pal["other"],
-    }
-    dark = {"causal_preclinical", "causal_clinical"}
+    colors = {**ALIGNMENT_COLORS, "methods_for_causal": pal["other"]}
+    dark = {"causal_clinical"}
     n_row = s2.drop_duplicates("use").set_index("use")["n_denom"]
     labels = [
         f"{u} ({n_row[u]} grants)" if n_row[u] < br.MIN_DENOM else u for u in rows
@@ -223,9 +226,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
         columnspacing=1.4,
         labelcolor=ink,
     )
-    title2 = (
-        "Strength of biomarker evidence, judged by research design, by intended use"
-    )
+    title2 = "Strength of biomarker evidence, by intended use"
     frame(fig, title2)
     fig.tight_layout(rect=(0, 0.05, 1, 0.79))
     fig.savefig(OUT / "S2_use_by_alignment.png", dpi=240)
@@ -253,7 +254,7 @@ def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) ->
         "subtitle": SOURCE,
         "n": n,
         "n_text": f"{n:,} biomarker-research grant-periods",
-        "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)",
+        "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn",
         "data": d,
     }
 

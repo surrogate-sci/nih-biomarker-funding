@@ -572,25 +572,23 @@ K3_core_terms_clinical_research,,,,,,,,,,,,,,,,,,,,,,,patient selection,2759.0,1
 K3_core_terms_clinical_research,,,,,,,,,,,,,,,,,,,,,,,Other (4 terms),2264.0,961629071.0,1629.0,723218509.0,1684847580.0,0.5707513738423745,,
 K3_core_terms_clinical_research,,,,,,,,,,,,,,,,,,,,,,,surrogate endpoint,909.0,761609952.0,562.0,289379980.0,1050989932.0,0.7246596078714862,,
 K3_core_terms_clinical_research,,,,,,,,,,,,,,,,,,,,,,,imaging marker,1335.0,716737746.0,510.0,319776844.0,1036514590.0,0.6914883330296393,,
-S1_intended_use,,,,,,,,,,0.22379919290437622,,,,2372.0,10681.0,,,,,,,,,,,,,,,Diagnosis,
-S1_intended_use,,,,,,,,,,0.1548035875810389,,,,1665.0,10681.0,,,,,,,,,,,,,,,Measuring a treatment's effect,
-S1_intended_use,,,,,,,,,,0.15252029206077233,,,,1710.0,10681.0,,,,,,,,,,,,,,,Risk / susceptibility,
-S1_intended_use,,,,,,,,,,0.11452364762677776,,,,1241.0,10681.0,,,,,,,,,,,,,,,Prognosis,
-S1_intended_use,,,,,,,,,,0.10859367408048733,,,,1043.0,10681.0,,,,,,,,,,,,,,,Predicting treatment response,
-S1_intended_use,,,,,,,,,,0.04107886178641303,,,,487.0,10681.0,,,,,,,,,,,,,,,Monitoring,
-S1_intended_use,,,,,,,,,,0.03342079283815933,,,,361.0,10681.0,,,,,,,,,,,,,,,Safety,
-S1_intended_use,,,,,,,,,,0.00051059818061836,,,,5.0,10681.0,,,,,,,,,,,,,,,Surrogate endpoint,
-S1_intended_use,,,,,,,,,,0.1707493529413568,,,,1838.0,10681.0,,,,,,,,,,,,,,,Other,
+S1_intended_use,,,,,,,,,,0.22379919290437625,,,,2372.0,10681.0,,,,,,,,,,,,,,,Diagnosis,
+S1_intended_use,,,,,,,,,,0.15252029206077236,,,,1710.0,10681.0,,,,,,,,,,,,,,,Risk / susceptibility,
+S1_intended_use,,,,,,,,,,0.11452364762677779,,,,1241.0,10681.0,,,,,,,,,,,,,,,Prognosis,
+S1_intended_use,,,,,,,,,,0.10859367408048734,,,,1043.0,10681.0,,,,,,,,,,,,,,,Predicting treatment response,
+S1_intended_use,,,,,,,,,,0.08989793123210557,,,,992.0,10681.0,,,,,,,,,,,,,,,Treatment efficacy,
+S1_intended_use,,,,,,,,,,0.0877104343189347,,,,945.0,10681.0,,,,,,,,,,,,,,,Quantitative methods,
+S1_intended_use,,,,,,,,,,0.05857270136188084,,,,598.0,10681.0,,,,,,,,,,,,,,,Stratification,
+S1_intended_use,,,,,,,,,,0.04538643269618391,,,,482.0,10681.0,,,,,,,,,,,,,,,Pharmacodynamic,
+S1_intended_use,,,,,,,,,,0.04107886178641304,,,,487.0,10681.0,,,,,,,,,,,,,,,Monitoring,
+S1_intended_use,,,,,,,,,,0.03342079283815934,,,,361.0,10681.0,,,,,,,,,,,,,,,Safety,
+S1_intended_use,,,,,,,,,,0.019519223652749444,,,,194.0,10681.0,,,,,,,,,,,,,,,Target engagement,
+S1_intended_use,,,,,,,,,,0.0005105981806183601,,,,5.0,10681.0,,,,,,,,,,,,,,,Surrogate endpoint,
 S2_use_by_alignment,,,,,,,,,correlational,0.684460269871835,,,,1629.0,2372.0,,,,,,,,,,,,,,,Diagnosis,Correlational
 S2_use_by_alignment,,,,,,,,,experimental_weak,0.26818028965226703,,,,646.0,2372.0,,,,,,,,,,,,,,,Diagnosis,"Experiment, biomarker not tested"
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.04436233104703154,,,,100.0,2372.0,,,,,,,,,,,,,,,Diagnosis,Causal evidence in cells/animals
 S2_use_by_alignment,,,,,,,,,causal_clinical,0.0029971094288665573,,,,7.0,2372.0,,,,,,,,,,,,,,,Diagnosis,Causal evidence in patients
 S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,2372.0,,,,,,,,,,,,,,,Diagnosis,Methods for causal validation
-S2_use_by_alignment,,,,,,,,,correlational,0.03431189828804588,,,,61.0,1665.0,,,,,,,,,,,,,,,Measuring a treatment's effect,Correlational
-S2_use_by_alignment,,,,,,,,,experimental_weak,0.9088561413595377,,,,1519.0,1665.0,,,,,,,,,,,,,,,Measuring a treatment's effect,"Experiment, biomarker not tested"
-S2_use_by_alignment,,,,,,,,,causal_preclinical,0.05391982999236999,,,,83.0,1665.0,,,,,,,,,,,,,,,Measuring a treatment's effect,Causal evidence in cells/animals
-S2_use_by_alignment,,,,,,,,,causal_clinical,0.002912130360046329,,,,6.0,1665.0,,,,,,,,,,,,,,,Measuring a treatment's effect,Causal evidence in patients
-S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,1665.0,,,,,,,,,,,,,,,Measuring a treatment's effect,Methods for causal validation
 S2_use_by_alignment,,,,,,,,,correlational,0.8334035818456073,,,,1429.0,1710.0,,,,,,,,,,,,,,,Risk / susceptibility,Correlational
 S2_use_by_alignment,,,,,,,,,experimental_weak,0.09563734020125529,,,,159.0,1710.0,,,,,,,,,,,,,,,Risk / susceptibility,"Experiment, biomarker not tested"
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.0591049038778395,,,,104.0,1710.0,,,,,,,,,,,,,,,Risk / susceptibility,Causal evidence in cells/animals
@@ -606,6 +604,26 @@ S2_use_by_alignment,,,,,,,,,experimental_weak,0.5787453788645949,,,,587.0,1043.0
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.14739050590830297,,,,142.0,1043.0,,,,,,,,,,,,,,,Predicting treatment response,Causal evidence in cells/animals
 S2_use_by_alignment,,,,,,,,,causal_clinical,0.02791052888088036,,,,36.0,1043.0,,,,,,,,,,,,,,,Predicting treatment response,Causal evidence in patients
 S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,1043.0,,,,,,,,,,,,,,,Predicting treatment response,Methods for causal validation
+S2_use_by_alignment,,,,,,,,,correlational,0.04003566613067281,,,,42.0,992.0,,,,,,,,,,,,,,,Treatment efficacy,Correlational
+S2_use_by_alignment,,,,,,,,,experimental_weak,0.8912494016820471,,,,890.0,992.0,,,,,,,,,,,,,,,Treatment efficacy,"Experiment, biomarker not tested"
+S2_use_by_alignment,,,,,,,,,causal_preclinical,0.06584539676527172,,,,59.0,992.0,,,,,,,,,,,,,,,Treatment efficacy,Causal evidence in cells/animals
+S2_use_by_alignment,,,,,,,,,causal_clinical,0.0028695354220083314,,,,4.0,992.0,,,,,,,,,,,,,,,Treatment efficacy,Causal evidence in patients
+S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,992.0,,,,,,,,,,,,,,,Treatment efficacy,Methods for causal validation
+S2_use_by_alignment,,,,,,,,,correlational,0.8979689754028279,,,,849.0,945.0,,,,,,,,,,,,,,,Quantitative methods,Correlational
+S2_use_by_alignment,,,,,,,,,experimental_weak,0.06687262969028795,,,,62.0,945.0,,,,,,,,,,,,,,,Quantitative methods,"Experiment, biomarker not tested"
+S2_use_by_alignment,,,,,,,,,causal_preclinical,0.005016100203601582,,,,6.0,945.0,,,,,,,,,,,,,,,Quantitative methods,Causal evidence in cells/animals
+S2_use_by_alignment,,,,,,,,,causal_clinical,0.0,,,,0.0,945.0,,,,,,,,,,,,,,,Quantitative methods,Causal evidence in patients
+S2_use_by_alignment,,,,,,,,,methods_for_causal,0.030142294703282523,,,,30.0,945.0,,,,,,,,,,,,,,,Quantitative methods,Methods for causal validation
+S2_use_by_alignment,,,,,,,,,correlational,0.7169434086389885,,,,431.0,598.0,,,,,,,,,,,,,,,Stratification,Correlational
+S2_use_by_alignment,,,,,,,,,experimental_weak,0.1882423000819508,,,,114.0,598.0,,,,,,,,,,,,,,,Stratification,"Experiment, biomarker not tested"
+S2_use_by_alignment,,,,,,,,,causal_preclinical,0.08293601478874596,,,,47.0,598.0,,,,,,,,,,,,,,,Stratification,Causal evidence in cells/animals
+S2_use_by_alignment,,,,,,,,,causal_clinical,0.011878276490314707,,,,6.0,598.0,,,,,,,,,,,,,,,Stratification,Causal evidence in patients
+S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,598.0,,,,,,,,,,,,,,,Stratification,Methods for causal validation
+S2_use_by_alignment,,,,,,,,,correlational,0.03773112997273376,,,,19.0,482.0,,,,,,,,,,,,,,,Pharmacodynamic,Correlational
+S2_use_by_alignment,,,,,,,,,experimental_weak,0.928106674256891,,,,449.0,482.0,,,,,,,,,,,,,,,Pharmacodynamic,"Experiment, biomarker not tested"
+S2_use_by_alignment,,,,,,,,,causal_preclinical,0.03416219577037523,,,,14.0,482.0,,,,,,,,,,,,,,,Pharmacodynamic,Causal evidence in cells/animals
+S2_use_by_alignment,,,,,,,,,causal_clinical,0.0,,,,0.0,482.0,,,,,,,,,,,,,,,Pharmacodynamic,Causal evidence in patients
+S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,482.0,,,,,,,,,,,,,,,Pharmacodynamic,Methods for causal validation
 S2_use_by_alignment,,,,,,,,,correlational,0.6219920215004496,,,,313.0,487.0,,,,,,,,,,,,,,,Monitoring,Correlational
 S2_use_by_alignment,,,,,,,,,experimental_weak,0.33045888296477555,,,,155.0,487.0,,,,,,,,,,,,,,,Monitoring,"Experiment, biomarker not tested"
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.04431812464638819,,,,20.0,487.0,,,,,,,,,,,,,,,Monitoring,Causal evidence in cells/animals
@@ -616,13 +634,13 @@ S2_use_by_alignment,,,,,,,,,experimental_weak,0.4691623221577513,,,,180.0,361.0,
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.07303043786787917,,,,29.0,361.0,,,,,,,,,,,,,,,Safety,Causal evidence in cells/animals
 S2_use_by_alignment,,,,,,,,,causal_clinical,0.016652929986629202,,,,6.0,361.0,,,,,,,,,,,,,,,Safety,Causal evidence in patients
 S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,361.0,,,,,,,,,,,,,,,Safety,Methods for causal validation
+S2_use_by_alignment,,,,,,,,,correlational,0.0,,,,0.0,194.0,,,,,,,,,,,,,,,Target engagement,Correlational
+S2_use_by_alignment,,,,,,,,,experimental_weak,0.945184248955014,,,,182.0,194.0,,,,,,,,,,,,,,,Target engagement,"Experiment, biomarker not tested"
+S2_use_by_alignment,,,,,,,,,causal_preclinical,0.04493610969071148,,,,10.0,194.0,,,,,,,,,,,,,,,Target engagement,Causal evidence in cells/animals
+S2_use_by_alignment,,,,,,,,,causal_clinical,0.009879641354274599,,,,2.0,194.0,,,,,,,,,,,,,,,Target engagement,Causal evidence in patients
+S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,194.0,,,,,,,,,,,,,,,Target engagement,Methods for causal validation
 S2_use_by_alignment,,,,,,,,,correlational,0.13040441054356725,,,,1.0,5.0,,,,,,,,,,,,,,,Surrogate endpoint,Correlational
 S2_use_by_alignment,,,,,,,,,experimental_weak,0.8138098932178273,,,,3.0,5.0,,,,,,,,,,,,,,,Surrogate endpoint,"Experiment, biomarker not tested"
 S2_use_by_alignment,,,,,,,,,causal_preclinical,0.0,,,,0.0,5.0,,,,,,,,,,,,,,,Surrogate endpoint,Causal evidence in cells/animals
 S2_use_by_alignment,,,,,,,,,causal_clinical,0.055785696238605506,,,,1.0,5.0,,,,,,,,,,,,,,,Surrogate endpoint,Causal evidence in patients
 S2_use_by_alignment,,,,,,,,,methods_for_causal,0.0,,,,0.0,5.0,,,,,,,,,,,,,,,Surrogate endpoint,Methods for causal validation
-S2_use_by_alignment,,,,,,,,,correlational,0.7824823095308998,,,,1432.0,1838.0,,,,,,,,,,,,,,,Other,Correlational
-S2_use_by_alignment,,,,,,,,,experimental_weak,0.1645301263652514,,,,318.0,1838.0,,,,,,,,,,,,,,,Other,"Experiment, biomarker not tested"
-S2_use_by_alignment,,,,,,,,,causal_preclinical,0.033429443128115195,,,,59.0,1838.0,,,,,,,,,,,,,,,Other,Causal evidence in cells/animals
-S2_use_by_alignment,,,,,,,,,causal_clinical,0.004074643502748753,,,,6.0,1838.0,,,,,,,,,,,,,,,Other,Causal evidence in patients
-S2_use_by_alignment,,,,,,,,,methods_for_causal,0.01548347747298483,,,,30.0,1838.0,,,,,,,,,,,,,,,Other,Methods for causal validation

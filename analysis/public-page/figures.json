@@ -125,16 +125,16 @@
       "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods",
-      "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)"
+      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
     },
     {
       "figure": "S2_use_by_alignment",
       "file": "S2_use_by_alignment.png",
-      "title": "Strength of biomarker evidence, judged by research design, by intended use",
+      "title": "Strength of biomarker evidence, by intended use",
       "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods",
-      "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)"
+      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
     }
   ]
 }
