@@ -473,10 +473,11 @@ mark { background: #ffe08a; padding: 0 1px; }
     <div class="form">
       <div class="full verdicts">
         <label style="font-weight:600; margin-right:10px;">Verdict:</label>
-        <label><input type="radio" name="verdict" value="astra_right"> Astra right</label>
-        <label><input type="radio" name="verdict" value="luna_right"> Luna right</label>
-        <label><input type="radio" name="verdict" value="both_wrong"> Both wrong</label>
-        <label><input type="radio" name="verdict" value="unsure"> Unsure</label>
+        <label data-groups="moved"><input type="radio" name="verdict" value="astra_right"> Astra right</label>
+        <label data-groups="moved"><input type="radio" name="verdict" value="luna_right"> Luna right</label>
+        <label data-groups="stayed"><input type="radio" name="verdict" value="both_right"> Both right (same code)</label>
+        <label data-groups="moved stayed"><input type="radio" name="verdict" value="both_wrong"> Both wrong</label>
+        <label data-groups="moved stayed"><input type="radio" name="verdict" value="unsure"> Unsure</label>
       </div>
       <div>
         <label for="correct-code">Correct Dim 1 code (optional)</label>
@@ -647,6 +648,10 @@ function show() {
   document.getElementById("luna").innerHTML = graderHtml("Luna (new rubric; key phrases highlighted)", d.luna_primary, d.luna_secondary, extra, d.luna_reasoning, d.luna_key_phrases || [], hl.unmatched);
   const a = answers[d.application_id] || {};
   document.querySelectorAll("input[name=verdict]").forEach(r => { r.checked = (r.value === a.verdict); });
+  // Group B: both graders gave the same code, so one "both right" option replaces Astra/Luna right.
+  document.querySelectorAll(".verdicts label[data-groups]").forEach(l => {
+    l.style.display = l.getAttribute("data-groups").split(" ").includes(d.group) ? "" : "none";
+  });
   document.getElementById("correct-code").value = a.correct_code || "";
   document.getElementById("comment").value = a.comment || "";
   document.getElementById("saved").textContent = isAnswered(d.application_id) ? "saved " + (a.updated_at || "") : "";
