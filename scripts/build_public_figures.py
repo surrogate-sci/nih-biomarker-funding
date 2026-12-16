@@ -65,6 +65,111 @@ def drawn(chart) -> pd.DataFrame:
     return pd.DataFrame(spec["datasets"][name])
 
 
+def keyword_figures(root: Path, sc, pal: dict) -> list[dict]:
+    """K1-K3: grading_report.qmd charts C1, C2 and C5 on core-term grants only.
+
+    The tables come from biomarker-screening's ``analyze`` functions
+    (``grading_report.funding_tables``) run on the grants that matched a core
+    term (EXPLICIT_BIOMARKER), and are drawn with the C1, C2 and C5 plot
+    functions; nothing from the expanded term set is shown.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import MultipleLocator
+
+    df = sc.utils.load_dataset(root / "data/nih_biomarker_unified_2004-2024.csv")
+    core = df[df["EXPLICIT_BIOMARKER"]]
+    T = gr.funding_tables(core, sc.analyze)
+    span = f"FY{int(core['FY'].min())}–{int(core['FY'].max())}"
+    n_ic = core["ADMINISTERING_IC"].nunique()
+    cover = (
+        f"{len(core):,} grant records (award-years and sub-projects) that matched a core biomarker "
+        f"keyword term, all {n_ic} administering institutes and agencies in NIH ExPORTER, {span}; total cost "
+        f"{gr.billions(core['TOTAL_COST'].sum())}, nominal dollars. Keyword matching only; not graded."
+    )
+    c2 = T["C2"].copy()
+    # institutes outside the 12 pilot ones have no short label in charts.py
+    plain = c2["label"] == c2["ADMINISTERING_IC"]
+    c2.loc[plain, "label"] = c2.loc[plain, "IC_NAME"].str.title()
+    specs = [
+        (
+            "K1_core_funding_per_year",
+            gr.plot_core_expanded_by_year(T["C1"], pal, core_only=True),
+            "Funding per fiscal year, grants matching core biomarker keyword terms",
+            cover,
+            T["C1"][["FY", "core_funding", "core_count"]],
+        ),
+        (
+            "K2_core_funding_by_institute",
+            gr.plot_top_institutes(c2, pal, core_only=True),
+            f"Funding by institute, grants matching core biomarker keyword terms ({len(c2)} largest institutes)",
+            cover,
+            c2[["ADMINISTERING_IC", "label", "core_funding", "core_count"]],
+        ),
+        (
+            "K3_core_terms_clinical_research",
+            gr.plot_terms_clinical_research(T["C5"], pal, ""),
+            "Funding by core keyword term, clinical and research grants",
+            f"A grant counts once for every core term it matched, so bars overlap; terms below "
+            f"{gr.billions(sc.analyze.FUNDING_THRESHOLD, 0)} in total are grouped as Other. Clinical: "
+            f"NIH_SPENDING_CATS contains a clinical category. {cover}",
+            gr.term_table(T["C5"]),
+        ),
+    ]
+    out = []
+    for fid, fig, title, subtitle, data in specs:
+        ax = fig.axes[0]
+        ax.set_title("", loc="left")
+        if fid.startswith("K2"):  # whole-billion ticks (the axis prints $nB)
+            ax.xaxis.set_major_locator(MultipleLocator(5e9))
+        head = br._wrap(title, 70)
+        sub = br._wrap(subtitle, 105)
+        h = fig.get_figheight()
+        top = 0.12 + len(head) * 0.25 + len(sub) * 0.16 + 0.15  # header, inches
+        fig.set_figheight(h + top)
+        fig.tight_layout(rect=(0, 0, 1, h / (h + top)))
+        y = 1 - 0.12 / (h + top)
+        fig.text(
+            0.01,
+            y,
+            "\n".join(head),
+            ha="left",
+            va="top",
+            fontsize=13,
+            weight="bold",
+            color=br.INK,
+        )
+        y -= len(head) * 0.25 / (h + top)
+        fig.text(
+            0.01,
+            y,
+            "\n".join(sub),
+            ha="left",
+            va="top",
+            fontsize=8.5,
+            color=br.INK_SOFT,
+            linespacing=1.3,
+        )
+        fig.savefig(OUT / f"{fid}.png", dpi=200)
+        plt.close(fig)
+        d = data.copy()
+        d.insert(0, "figure", fid)
+        out.append(
+            {
+                "figure": fid,
+                "file": f"{fid}.png",
+                "title": title,
+                "subtitle": subtitle,
+                "n": len(core),
+                "n_text": f"{len(core):,} core-term grant records",
+                "source": "grading_report.qmd chart "
+                + {"K1": "C1", "K2": "C2", "K3": "C5"}[fid[:2]]
+                + ", core-term grants only (core_only)",
+                "data": d,
+            }
+        )
+    return out
+
+
 def main(run: str) -> None:
     import os
 
@@ -304,6 +409,8 @@ def main(run: str) -> None:
             f"report figure {rid}, retitled",
         )
 
+    out.extend(keyword_figures(root, sc, pal))
+
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)
     keepcols = [
         c
@@ -327,6 +434,18 @@ def main(run: str) -> None:
             "n_denom",
             "few",
             "small",
+            "FY",
+            "ADMINISTERING_IC",
+            "label",
+            "core_funding",
+            "core_count",
+            "term",
+            "Clinical grants",
+            "Clinical funding",
+            "Research grants",
+            "Research funding",
+            "Total funding",
+            "Clinical share of funding",
         ]
         if c in data
     ]

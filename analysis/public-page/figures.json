@@ -90,6 +90,33 @@
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
       "source": "report figure dim3_by_institute, retitled"
+    },
+    {
+      "figure": "K1_core_funding_per_year",
+      "file": "K1_core_funding_per_year.png",
+      "title": "Funding per fiscal year, grants matching core biomarker keyword terms",
+      "subtitle": "127,394 grant records (award-years and sub-projects) that matched a core biomarker keyword term, all 48 administering institutes and agencies in NIH ExPORTER, FY2004–2024; total cost $61.8B, nominal dollars. Keyword matching only; not graded.",
+      "n": 127394,
+      "n_text": "127,394 core-term grant records",
+      "source": "grading_report.qmd chart C1, core-term grants only (core_only)"
+    },
+    {
+      "figure": "K2_core_funding_by_institute",
+      "file": "K2_core_funding_by_institute.png",
+      "title": "Funding by institute, grants matching core biomarker keyword terms (12 largest institutes)",
+      "subtitle": "127,394 grant records (award-years and sub-projects) that matched a core biomarker keyword term, all 48 administering institutes and agencies in NIH ExPORTER, FY2004–2024; total cost $61.8B, nominal dollars. Keyword matching only; not graded.",
+      "n": 127394,
+      "n_text": "127,394 core-term grant records",
+      "source": "grading_report.qmd chart C2, core-term grants only (core_only)"
+    },
+    {
+      "figure": "K3_core_terms_clinical_research",
+      "file": "K3_core_terms_clinical_research.png",
+      "title": "Funding by core keyword term, clinical and research grants",
+      "subtitle": "A grant counts once for every core term it matched, so bars overlap; terms below $1B in total are grouped as Other. Clinical: NIH_SPENDING_CATS contains a clinical category. 127,394 grant records (award-years and sub-projects) that matched a core biomarker keyword term, all 48 administering institutes and agencies in NIH ExPORTER, FY2004–2024; total cost $61.8B, nominal dollars. Keyword matching only; not graded.",
+      "n": 127394,
+      "n_text": "127,394 core-term grant records",
+      "source": "grading_report.qmd chart C5, core-term grants only (core_only)"
     }
   ]
 }

@@ -239,27 +239,28 @@ def _usd_axis(axis):
     axis.set_major_formatter(mt.FuncFormatter(lambda x, _: f"${x / 1e9:,.0f}B"))
 
 
-def plot_core_expanded_by_year(c1: pd.DataFrame, pal: dict):
-    """C1: stacked area, core-term funding below expanded-only funding."""
+def plot_core_expanded_by_year(c1: pd.DataFrame, pal: dict, core_only: bool = False):
+    """C1: stacked area, core-term funding below expanded-only funding.
+
+    With ``core_only`` only the core-term area is drawn.
+    """
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.stackplot(
-        c1["FY"],
-        c1["core_funding"],
-        c1["expanded_funding"],
-        colors=[pal["core"], pal["expanded"]],
-    )
+    layers = [c1["core_funding"]] + ([] if core_only else [c1["expanded_funding"]])
+    colors = [pal["core"]] + ([] if core_only else [pal["expanded"]])
+    ax.stackplot(c1["FY"], *layers, colors=colors)
     last = c1.iloc[-1]
     x = last["FY"] + 0.3
     ax.text(x, last["core_funding"] / 2, "Core terms", va="center", color=pal["core"])
-    ax.text(
-        x,
-        last["core_funding"] + last["expanded_funding"] / 2,
-        "Expanded terms only",
-        va="center",
-        color=pal["expanded"],
-    )
+    if not core_only:
+        ax.text(
+            x,
+            last["core_funding"] + last["expanded_funding"] / 2,
+            "Expanded terms only",
+            va="center",
+            color=pal["expanded"],
+        )
     ax.set_xlim(c1["FY"].min(), c1["FY"].max() + 4)
     _usd_axis(ax.yaxis)
     _style(ax, "Funding per fiscal year", "Fiscal year", "Total cost (USD)")
@@ -267,34 +268,40 @@ def plot_core_expanded_by_year(c1: pd.DataFrame, pal: dict):
     return fig
 
 
-def plot_top_institutes(c2: pd.DataFrame, pal: dict):
-    """C2: horizontal stacked bars, core and expanded-only funding per institute."""
+def plot_top_institutes(c2: pd.DataFrame, pal: dict, core_only: bool = False):
+    """C2: horizontal stacked bars, core and expanded-only funding per institute.
+
+    With ``core_only`` only core-term funding is drawn, labelled in dollars.
+    """
     import matplotlib.pyplot as plt
 
     d = c2.reset_index(drop=True)
     fig, ax = plt.subplots(figsize=(8, 0.42 * len(d) + 1.2))
     y = range(len(d))
     ax.barh(y, d["core_funding"], color=pal["core"], label="Core terms")
-    ax.barh(
-        y,
-        d["expanded_funding"],
-        left=d["core_funding"],
-        color=pal["expanded"],
-        label="Expanded terms only",
-    )
-    for i, r in d.iterrows():
-        ax.text(
-            r["total_funding"],
-            i,
-            f"  {billions(r['total_funding'])}, {r['core_pct']:.0f}% core",
-            va="center",
-            fontsize=8,
+    if not core_only:
+        ax.barh(
+            y,
+            d["expanded_funding"],
+            left=d["core_funding"],
+            color=pal["expanded"],
+            label="Expanded terms only",
         )
+    for i, r in d.iterrows():
+        end = r["core_funding"] if core_only else r["total_funding"]
+        text = (
+            billions(end)
+            if core_only
+            else f"{billions(end)}, {r['core_pct']:.0f}% core"
+        )
+        ax.text(end, i, f"  {text}", va="center", fontsize=8)
     ax.set_yticks(list(y), d["label"])
     ax.invert_yaxis()
-    ax.set_xlim(0, d["total_funding"].max() * 1.35)
+    top = d["core_funding"] if core_only else d["total_funding"]
+    ax.set_xlim(0, top.max() * 1.35)
     _usd_axis(ax.xaxis)
-    ax.legend(loc="lower right", frameon=False)
+    if not core_only:
+        ax.legend(loc="lower right", frameon=False)
     _style(ax, "Funding by institute", "Total cost (USD)")
     fig.tight_layout()
     return fig
