@@ -1,0 +1,13 @@
+APPLICATION_ID,GOLD_DIM1,verdict,astra_primary,luna_primary,comment,source
+10014549,biomarker_undecided,luna_right,disease_non_biomarker,biomarker_undecided,"Yes indeed, this one specifies multiple kind of biomarker use-cases. And consistent with dim 2 being perturbational and dim 3 being causal preclinical. Primarily as a biomarker readout as a consequence of perturbations which might feed into future more clinical biomarker use-cases.","Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+10015487,susceptibility_risk,luna_right,disease_non_biomarker,biomarker_undecided,I don't see that many multiple use cases here. It isn't terribly wrong to pick biomarker undecided but this is a case where they are clearly looking for exposome biomarkers of risk and progression -- so susceptibility biomarkers as well as exposure-induced consequences (almost like target engagementment or pharmacoydnamic equivalent for environmental exposures) are also on the table here.,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+10411892,stratification_ambiguous,luna_right,disease_non_biomarker,biomarker_undecided,"""The proposed work will develop such a tool. In
+combination, these new tools will open new horizons in the field around personalizing therapy, probing
+disease mechanism and offering patient-specific risk assessment."" 
+
+They are almost certainly thinking of a vague combination of stratification/diagnosis biomarkers here. But again biomarker_undecided as a label is surely better at the screening stage rather than calling it disease non-biomarker.","Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+9860448,biomarker_undecided,luna_right,disease_non_biomarker,biomarker_undecided,,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+10150814,not_applicable,luna_right,disease_non_biomarker,not_applicable,,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+10619464,not_applicable,luna_right,disease_non_biomarker,not_applicable,,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+6779795,disease_non_biomarker,astra_right,disease_non_biomarker,not_applicable,Yes this is an infrastructure grant but also specifically aimed at technology development for measurements that could support future biomarker work. So it is disease measurement focused and should be disease_non_biomarker. But it is also infrastructure work and I would expect that specific sub-projects might even be biomarker work.,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
+10905775,predictive_ambiguous,luna_right,disease_non_biomarker,predictive_ambiguous,,"Manjari, 2026-12-16 review of the Luna Step 0 rescreen"
