@@ -58,11 +58,10 @@ def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
 
 
 def drawn(chart) -> pd.DataFrame:
-    """The rows of the chart's first layer: the numbers it draws."""
-    spec = chart.to_dict()
-    layer = spec["layer"][0]
-    name = layer.get("data", spec.get("data", {}))["name"]
-    return pd.DataFrame(spec["datasets"][name])
+    """The numbers the chart draws: its largest inline dataset (the table
+    every layer and panel of a report chart reads from)."""
+    data = chart.to_dict()["datasets"].values()
+    return pd.DataFrame(max(data, key=len))
 
 
 # Executive-summary figures S1-S2: a plain-English name for each of the
@@ -487,12 +486,12 @@ def main(run: str) -> None:
 
     base = f"{n_bio:,} grant-periods graded as biomarker research. {unit}"
     rows_note = (
-        "Last column: graded grant-periods in the row; rows with fewer than "
+        "n after each bar: graded grant-periods in the bar; bars with fewer than "
         f"{br.MIN_DENOM} are not shown as shares."
     )
     d3_note = (
         f"{D3_NAME[0].upper()}{D3_NAME[1:]} (Dimension 3): levels run weak to strong, left to right "
-        f"(“{br.label(br.DIM3_UNRANKED[0])}” is not ranked)."
+        f"warm to cool colours (“{br.label(br.DIM3_UNRANKED[0])}”, grey, is not ranked)."
     )
     d1 = br.dim1_use_codes(order)
     f1 = br.family_order(d1, br.code_families(d1))
@@ -500,24 +499,24 @@ def main(run: str) -> None:
     # 1. Intended use, all institutes (report: dim1_by_institute, pooled column)
     t = br.share_table(P, "dim1_family", f1, by="institute", by_order=inst, pooled=True)
     t = t[t["institute"] == br.POOLED]
-    chart = br.heat_table(
+    chart = br.bar_multiples(
         t,
-        "dim1_family",
-        f1,
         "institute",
         [br.POOLED],
+        "dim1_family",
+        f1,
         "",
         "",
-        ramp,
-        col_labels={br.POOLED: f"All {k} institutes"},
-        cell=(150, 28),
+        pal["core"],
+        panel_labels={br.POOLED: f"All {k} institutes"},
+        columns=1,
+        panel_width=420,
     )
     save(
         "1_intended_use",
         chart,
         "Intended biomarker use of biomarker-research grant-periods",
-        f"Share of biomarker-research grant-periods with each intended use (sums to 100%); darker = larger "
-        f"share. {base}",
+        f"Share of biomarker-research grant-periods with each intended use (sums to 100%). {base}",
         n_bio,
         f"{n_bio:,} biomarker-research grant-periods",
         "report figure dim1_by_institute, its all-institutes column only",
@@ -530,22 +529,22 @@ def main(run: str) -> None:
             "2_intended_use_by_design",
             "dim1_by_dim2",
             "Research design within each intended biomarker use",
-            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = "
-            f"larger share. {rows_note}",
+            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%. "
+            f"{rows_note}",
         ),
         (
             "3_intended_use_by_evidence",
             "dim1_by_dim3",
             f"{D3_NAME[0].upper()}{D3_NAME[1:]} within each intended biomarker use",
-            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = "
-            f"larger share. {d3_note} {rows_note}",
+            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%. "
+            f"{d3_note} {rows_note}",
         ),
         (
             "4_design_by_evidence",
             "dim2_by_dim3",
             f"{D3_NAME[0].upper()}{D3_NAME[1:]}, by research design",
-            "Each row is the biomarker-research grant-periods with one research design and sums to 100%; "
-            f"darker = larger share. {d3_note} {rows_note}",
+            "Each row is the biomarker-research grant-periods with one research design and sums to 100%. "
+            f"{d3_note} {rows_note}",
         ),
     ]
     for fid, rid, title, sub in contrasts:
@@ -592,12 +591,17 @@ def main(run: str) -> None:
     ]
     for fid, rid, what in by_inst:
         extra = f" {d3_note}" if rid.startswith("dim3") else ""
+        form = (
+            "One panel per intended use; each bar is the share of an institute's biomarker-research "
+            "grant-periods with that use, all panels on one scale."
+            if rid.startswith("dim1")
+            else "Each bar is one institute's biomarker-research grant-periods and sums to 100%."
+        )
         save(
             fid,
             figs[rid]["chart"],
             f"{what}, biomarker-research grant-periods by institute",
-            "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger "
-            f"share.{extra} Graded grant-periods per institute: {inst_n}. {base}",
+            f"{form}{extra} Graded grant-periods per institute: {inst_n}. {base}",
             n_bio,
             f"{n_bio:,} biomarker-research grant-periods (per-institute n in the subtitle)",
             f"report figure {rid}, retitled",
