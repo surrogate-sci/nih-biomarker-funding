@@ -117,6 +117,24 @@
       "n": 127394,
       "n_text": "127,394 core-term grant records",
       "source": "grading_report.qmd chart C5, core-term grants only (core_only)"
+    },
+    {
+      "figure": "S1_intended_use",
+      "file": "S1_intended_use.png",
+      "title": "What NIH biomarker research grants are for: share by intended use",
+      "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods",
+      "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)"
+    },
+    {
+      "figure": "S2_use_by_alignment",
+      "file": "S2_use_by_alignment.png",
+      "title": "Strength of biomarker evidence, judged by research design, by intended use",
+      "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods",
+      "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)"
     }
   ]
 }

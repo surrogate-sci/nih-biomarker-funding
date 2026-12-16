@@ -65,6 +65,199 @@ def drawn(chart) -> pd.DataFrame:
     return pd.DataFrame(spec["datasets"][name])
 
 
+# Executive-summary figures S1-S2: plain names for groups of Dimension 1 codes.
+# Each group is a set of the report's intended-use families; a group's share is
+# the sum of its families' shares (same weights, same unit).
+PLAIN_USE = {
+    "diagnostic": "Diagnosis",
+    "susceptibility_risk": "Risk / susceptibility",
+    "prognostic_*": "Prognosis",
+    "predictive_*": "Predicting treatment response",
+    "efficacy_biomarker": "Measuring a treatment's effect",
+    "pharmacodynamic": "Measuring a treatment's effect",
+    "target_engagement": "Measuring a treatment's effect",
+    "monitoring": "Monitoring",
+    "safety": "Safety",
+    "surrogate_endpoint": "Surrogate endpoint",
+    "stratification_*": "Other",
+    "assay_technology_unspecified": "Other",
+    "methods_*": "Other",
+}
+PLAIN_ALIGNMENT = {
+    "correlational": "Correlational",
+    "experimental_weak": "Experiment, biomarker not tested",
+    "causal_preclinical": "Causal evidence in cells/animals",
+    "causal_clinical": "Causal evidence in patients",
+    "methods_for_causal": "Methods for causal validation",
+}
+SOURCE = "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024"
+
+
+def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
+    """S1 (intended use) and S2 (use x biomarker alignment) for lay readers.
+
+    P: biomarker-research grant-periods (``grant_period_rows``). Shares come
+    from ``biomarker_report.share_table`` on the plain-name groups of
+    ``PLAIN_USE``; nothing else is computed.
+    """
+    import matplotlib.pyplot as plt
+
+    ink, soft, grid = br.INK, br.INK_SOFT, br.GRID
+    plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial"]})
+    d1 = br.dim1_use_codes(order)
+    fam = br.code_families(d1)
+    g = P.assign(use=P["dim1_primary"].map(fam).map(PLAIN_USE))
+    uses = list(dict.fromkeys(PLAIN_USE.values()))
+    s1 = br.share_table(g, "use", uses)
+    rank = s1[s1["use"] != "Other"].sort_values("share", ascending=False)
+    rows = [*rank["use"], "Other"]
+    s1 = s1.set_index("use").loc[rows].reset_index()
+
+    def frame(fig, title):
+        fig.text(
+            0.015,
+            0.985,
+            "\n".join(br._wrap(title, 48)),
+            ha="left",
+            va="top",
+            fontsize=17,
+            linespacing=1.15,
+            weight="bold",
+            color=ink,
+        )
+        fig.text(0.015, 0.015, SOURCE, ha="left", va="bottom", fontsize=11, color=soft)
+
+    def axes_style(ax):
+        ax.grid(False)
+        ax.set_axisbelow(True)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.spines["bottom"].set_color(grid)
+        ax.tick_params(axis="y", length=0, labelsize=14, colors=ink, pad=8)
+        ax.tick_params(axis="x", length=0, labelsize=11, colors=soft)
+
+    out = []
+
+    # S1: ranked horizontal bars, one hue, value at the tip -------------------
+    fig, ax = plt.subplots(figsize=(7.5, 6.0))
+    y = list(range(len(rows)))
+    ax.barh(y, s1["share"], height=0.62, color=pal["core"])
+    for i, v in enumerate(s1["share"]):
+        txt = f"{v:.2%}" if v < 0.01 else f"{v:.0%}"
+        ax.text(v + 0.004, i, txt, va="center", ha="left", fontsize=14, color=ink)
+    ax.set_yticks(y, rows)
+    ax.invert_yaxis()
+    ax.set_xlim(0, s1["share"].max() * 1.18)
+    ax.set_xticks([])
+    axes_style(ax)
+    ax.spines["bottom"].set_visible(False)
+    frame(fig, "What NIH biomarker research grants are for")
+    fig.tight_layout(rect=(0, 0.05, 1, 0.93))
+    fig.savefig(OUT / "S1_intended_use.png", dpi=240)
+    plt.close(fig)
+    out.append(
+        _summary_entry(
+            "S1_intended_use",
+            "What NIH biomarker research grants are for: share by intended use",
+            s1[["use", "share", "n", "n_denom"]],
+            P,
+        )
+    )
+
+    # S2: 100% stacked bar per use, ordered ramp for the alignment levels -----
+    levels = br.dim3_order(order)
+    s2 = br.share_table(
+        g, "dim3_code", levels, by="use", by_order=rows, keep=("Surrogate endpoint",)
+    )
+    ramp = sc.charts.SEQUENTIAL_BLUE
+    colors = {
+        "correlational": ramp[0],
+        "experimental_weak": ramp[2],
+        "causal_preclinical": ramp[3],
+        "causal_clinical": ramp[5],
+        "methods_for_causal": pal["other"],
+    }
+    dark = {"causal_preclinical", "causal_clinical"}
+    n_row = s2.drop_duplicates("use").set_index("use")["n_denom"]
+    labels = [
+        f"{u} ({n_row[u]} grants)" if n_row[u] < br.MIN_DENOM else u for u in rows
+    ]
+    fig, ax = plt.subplots(figsize=(7.5, 7.4))
+    gap = 0.004  # 2px surface gap at 1800px over a 0-1 axis of ~1300px
+    for i, u in enumerate(rows):
+        left = 0.0
+        for lv in levels:
+            v = float(
+                s2.loc[(s2["use"] == u) & (s2["dim3_code"] == lv), "share"].iloc[0]
+            )
+            if v > 0:
+                ax.barh(i, max(v - gap, 0), left=left, height=0.62, color=colors[lv])
+                if v >= 0.10:
+                    ax.text(
+                        left + (v - gap) / 2,
+                        i,
+                        f"{v:.0%}",
+                        ha="center",
+                        va="center",
+                        fontsize=12,
+                        color="white" if lv in dark else ink,
+                    )
+            left += v
+    ax.set_yticks(range(len(rows)), labels)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
+    axes_style(ax)
+    ax.xaxis.grid(True, color=grid, linewidth=0.8)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=colors[lv]) for lv in levels]
+    fig.legend(
+        handles,
+        [PLAIN_ALIGNMENT[lv] for lv in levels],
+        loc="upper left",
+        ncol=2,
+        bbox_to_anchor=(0.01, 0.905),
+        frameon=False,
+        fontsize=11.5,
+        handlelength=1.0,
+        handleheight=1.0,
+        columnspacing=1.4,
+        labelcolor=ink,
+    )
+    title2 = (
+        "Strength of biomarker evidence, judged by research design, by intended use"
+    )
+    frame(fig, title2)
+    fig.tight_layout(rect=(0, 0.05, 1, 0.79))
+    fig.savefig(OUT / "S2_use_by_alignment.png", dpi=240)
+    plt.close(fig)
+    d = s2.assign(level=s2["dim3_code"].map(PLAIN_ALIGNMENT))
+    out.append(
+        _summary_entry(
+            "S2_use_by_alignment",
+            title2,
+            d[["use", "level", "dim3_code", "share", "n", "n_denom"]],
+            P,
+        )
+    )
+    return out
+
+
+def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) -> dict:
+    d = data.copy()
+    d.insert(0, "figure", fid)
+    n = int(P["unit"].nunique())
+    return {
+        "figure": fid,
+        "file": f"{fid}.png",
+        "title": title,
+        "subtitle": SOURCE,
+        "n": n,
+        "n_text": f"{n:,} biomarker-research grant-periods",
+        "source": "biomarker_report.share_table on plain-name groups of intended-use families (PLAIN_USE)",
+        "data": d,
+    }
+
+
 def keyword_figures(root: Path, sc, pal: dict) -> list[dict]:
     """K1-K3: grading_report.qmd charts C1, C2 and C5 on core-term grants only.
 
@@ -410,6 +603,7 @@ def main(run: str) -> None:
         )
 
     out.extend(keyword_figures(root, sc, pal))
+    out.extend(summary_figures(P, order, sc, pal))
 
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)
     keepcols = [
@@ -446,6 +640,8 @@ def main(run: str) -> None:
             "Research funding",
             "Total funding",
             "Clinical share of funding",
+            "use",
+            "level",
         ]
         if c in data
     ]
