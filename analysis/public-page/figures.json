@@ -40,8 +40,8 @@
     {
       "figure": "3_intended_use_by_evidence",
       "file": "3_intended_use_by_evidence.png",
-      "title": "Evidence strength for biomarker validity within each intended biomarker use",
-      "subtitle": "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = larger share. Evidence strength runs weak to strong, left to right (“Methods for causal validation” is not ranked). Last column: graded grant-periods in the row; rows with fewer than 30 are not shown as shares. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "title": "Biomarker alignment of research design within each intended biomarker use",
+      "subtitle": "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = larger share. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right (“Methods for causal validation” is not ranked). Last column: graded grant-periods in the row; rows with fewer than 30 are not shown as shares. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (row n in the figure)",
       "source": "report figure dim1_by_dim3, retitled"
@@ -49,8 +49,8 @@
     {
       "figure": "4_design_by_evidence",
       "file": "4_design_by_evidence.png",
-      "title": "Evidence strength for biomarker validity within each research design",
-      "subtitle": "Each row is the biomarker-research grant-periods with one research design and sums to 100%; darker = larger share. Evidence strength runs weak to strong, left to right (“Methods for causal validation” is not ranked). Last column: graded grant-periods in the row; rows with fewer than 30 are not shown as shares. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "title": "Biomarker alignment of research design, by research design",
+      "subtitle": "Each row is the biomarker-research grant-periods with one research design and sums to 100%; darker = larger share. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right (“Methods for causal validation” is not ranked). Last column: graded grant-periods in the row; rows with fewer than 30 are not shown as shares. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (row n in the figure)",
       "source": "report figure dim2_by_dim3, retitled"
@@ -67,7 +67,7 @@
     {
       "figure": "6_intended_use_by_institute",
       "file": "6_intended_use_by_institute.png",
-      "title": "Intended biomarker use of biomarker-research grant-periods, by institute",
+      "title": "Intended biomarker use, biomarker-research grant-periods by institute",
       "subtitle": "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger share. Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
@@ -76,7 +76,7 @@
     {
       "figure": "7_design_by_institute",
       "file": "7_design_by_institute.png",
-      "title": "Research design of biomarker-research grant-periods, by institute",
+      "title": "Research design, biomarker-research grant-periods by institute",
       "subtitle": "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger share. Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
@@ -85,8 +85,8 @@
     {
       "figure": "8_evidence_by_institute",
       "file": "8_evidence_by_institute.png",
-      "title": "Evidence strength for biomarker validity of biomarker-research grant-periods, by institute",
-      "subtitle": "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger share. Evidence strength runs weak to strong, left to right (“Methods for causal validation” is not ranked). Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "title": "Biomarker alignment of research design, biomarker-research grant-periods by institute",
+      "subtitle": "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger share. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right (“Methods for causal validation” is not ranked). Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
       "source": "report figure dim3_by_institute, retitled"

@@ -44,6 +44,8 @@ from scripts import grading_report as gr  # noqa: E402
 OUT = REPO / "analysis" / "public-page"
 # Dimension 1 codes added to RUBRIC.md after the December 4 pilot was graded.
 NEW_CODES = {"biomarker_undecided"}
+# Public name of Dimension 3 (Manjari, 2026-12-16); its level names are unchanged.
+D3_NAME = "biomarker alignment of research design"
 
 
 def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
@@ -190,7 +192,7 @@ def main(run: str) -> None:
         f"{br.MIN_DENOM} are not shown as shares."
     )
     d3_note = (
-        "Evidence strength runs weak to strong, left to right "
+        f"{D3_NAME[0].upper()}{D3_NAME[1:]} (Dimension 3): levels run weak to strong, left to right "
         f"(“{br.label(br.DIM3_UNRANKED[0])}” is not ranked)."
     )
     d1 = br.dim1_use_codes(order)
@@ -235,14 +237,14 @@ def main(run: str) -> None:
         (
             "3_intended_use_by_evidence",
             "dim1_by_dim3",
-            "Evidence strength for biomarker validity within each intended biomarker use",
+            f"{D3_NAME[0].upper()}{D3_NAME[1:]} within each intended biomarker use",
             "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = "
             f"larger share. {d3_note} {rows_note}",
         ),
         (
             "4_design_by_evidence",
             "dim2_by_dim3",
-            "Evidence strength for biomarker validity within each research design",
+            f"{D3_NAME[0].upper()}{D3_NAME[1:]}, by research design",
             "Each row is the biomarker-research grant-periods with one research design and sums to 100%; "
             f"darker = larger share. {d3_note} {rows_note}",
         ),
@@ -286,7 +288,7 @@ def main(run: str) -> None:
         (
             "8_evidence_by_institute",
             "dim3_by_institute",
-            "Evidence strength for biomarker validity",
+            f"{D3_NAME[0].upper()}{D3_NAME[1:]}",
         ),
     ]
     for fid, rid, what in by_inst:
@@ -294,7 +296,7 @@ def main(run: str) -> None:
         save(
             fid,
             figs[rid]["chart"],
-            f"{what} of biomarker-research grant-periods, by institute",
+            f"{what}, biomarker-research grant-periods by institute",
             "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger "
             f"share.{extra} Graded grant-periods per institute: {inst_n}. {base}",
             n_bio,
