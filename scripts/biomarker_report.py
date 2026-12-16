@@ -909,7 +909,7 @@ LABELS = {
     "observational_cohort": "Observational: cohort",
     "observational_longitudinal": "Observational: longitudinal",
     "observational_case_cohort": "Observational: case-cohort",
-    "observational_quasi": "Observational: quasi",
+    "observational_quasi": "Quasi-experimental",
     "experimental_singlearm": "Experimental: single-arm",
     "experimental_rct": "Experimental: randomized controlled trial",
     "experimental_perturbation": "Experimental: perturbation",

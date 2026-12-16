@@ -219,11 +219,11 @@ A2_screening_dollars,NINDS (Neurological),,,Infrastructure or support,NINDS,not_
 4_design_by_evidence,,Observational: case-cohort,"Causal, | preclinical",,,,,observational_case_cohort,causal_preclinical,0.008152408615746088,,,,1,110,False,False
 4_design_by_evidence,,Observational: case-cohort,"Causal, | clinical",,,,,observational_case_cohort,causal_clinical,0.0028199478639417412,,,,1,110,False,False
 4_design_by_evidence,,Observational: case-cohort,Methods for | causal validation,,,,,observational_case_cohort,methods_for_causal,0.0,,,,0,110,False,False
-4_design_by_evidence,,Observational: quasi,Correlational,,,,,observational_quasi,correlational,,,,,8,22,True,True
-4_design_by_evidence,,Observational: quasi,"Experimental, | weak",,,,,observational_quasi,experimental_weak,,,,,3,22,True,True
-4_design_by_evidence,,Observational: quasi,"Causal, | preclinical",,,,,observational_quasi,causal_preclinical,,,,,2,22,True,True
-4_design_by_evidence,,Observational: quasi,"Causal, | clinical",,,,,observational_quasi,causal_clinical,,,,,9,22,True,True
-4_design_by_evidence,,Observational: quasi,Methods for | causal validation,,,,,observational_quasi,methods_for_causal,,,,,0,22,True,True
+4_design_by_evidence,,Quasi-experimental,Correlational,,,,,observational_quasi,correlational,,,,,8,22,True,True
+4_design_by_evidence,,Quasi-experimental,"Experimental, | weak",,,,,observational_quasi,experimental_weak,,,,,3,22,True,True
+4_design_by_evidence,,Quasi-experimental,"Causal, | preclinical",,,,,observational_quasi,causal_preclinical,,,,,2,22,True,True
+4_design_by_evidence,,Quasi-experimental,"Causal, | clinical",,,,,observational_quasi,causal_clinical,,,,,9,22,True,True
+4_design_by_evidence,,Quasi-experimental,Methods for | causal validation,,,,,observational_quasi,methods_for_causal,,,,,0,22,True,True
 4_design_by_evidence,,Experimental: single-arm,Correlational,,,,,experimental_singlearm,correlational,0.002762073044099589,,,,1,447,False,False
 4_design_by_evidence,,Experimental: single-arm,"Experimental, | weak",,,,,experimental_singlearm,experimental_weak,0.9818832618394349,,,,436,447,False,False
 4_design_by_evidence,,Experimental: single-arm,"Causal, | preclinical",,,,,experimental_singlearm,causal_preclinical,0.009958674760347277,,,,7,447,False,False

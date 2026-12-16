@@ -705,9 +705,9 @@ class TestLabels(unittest.TestCase):
             self.assertNotIn("_", text)
         self.assertEqual(br.label("prognostic_risk"), "Prognostic: risk")
 
-    def test_quasi_is_labelled_observational(self):
-        self.assertEqual(br.label("observational_quasi"), "Observational: quasi")
-        self.assertFalse([v for v in br.LABELS.values() if "quasi-exp" in v.lower()])
+    def test_quasi_is_labelled_quasi_experimental(self):
+        # Manjari, 2026-12-16: display observational_quasi as "Quasi-experimental".
+        self.assertEqual(br.label("observational_quasi"), "Quasi-experimental")
 
     def test_family_labels_state_the_number_of_codes(self):
         order = br.rubric_order()
