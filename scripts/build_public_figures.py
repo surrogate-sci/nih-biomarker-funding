@@ -12,9 +12,13 @@ weights, units, labels, colours and chart functions. What changes:
 - a code the grading run's rubric did not have yet (``NEW_CODES``) is left
   out of the figures, since the grader could not assign it.
 
-Figures with no report equivalent are built from the report's own
-``share_table`` / ``dollar_table`` and chart functions (see ``FIGURES``).
-Writes one PNG per figure (2x), ``figures.csv`` (the numbers drawn, from
+Main figures 1-8 are, in reading order: intended use; intended use x
+design; intended use x evidence; design x evidence; surrogate endpoint; and
+intended use, design and evidence by institute. A1-A2 (appendix) are the
+screening outcome in grant-periods and in dollars. Figure 1 is the
+all-institutes column of the report's intended-use-by-institute table; A2 has
+no report figure and is drawn from the report's ``dollar_table`` and
+``stacked_bars``. Writes one PNG per figure (2x), ``figures.csv`` (the numbers drawn, from
 each chart's data) and ``figures.json`` (titles, subtitles, n).
 
 Usage::
@@ -122,11 +126,11 @@ def main(run: str) -> None:
             }
         )
 
-    # 1a. Step 0 outcome, share of grant-periods (report: step0_by_institute) --
+    # A1. Step 0 outcome, share of grant-periods (report: step0_by_institute) --
     f = figs["step0_by_institute"]
     pooled = {c: stage[c]["share"] for c in br.STEP0_ORDER}
     save(
-        "1a_screening_grant_periods",
+        "A1_screening_grant_periods",
         f["chart"],
         "Screening outcome of keyword-matched grant-periods, by institute",
         f"Share of the {n_all:,} graded grant-periods in each outcome. All {k} institutes: "
@@ -141,7 +145,7 @@ def main(run: str) -> None:
         "report figure step0_by_institute (biomarker_report.build_figures), retitled",
     )
 
-    # 1b. Step 0 outcome, share of dollars (new: dollar_table + stacked_bars) ---
+    # A2. Step 0 outcome, share of dollars (new: dollar_table + stacked_bars) ---
     C = R[R["counted"]]
     parts = [
         br.dollar_table(C, "step0", br.STEP0_ORDER).rename(
@@ -165,7 +169,7 @@ def main(run: str) -> None:
         "",
     )
     save(
-        "1b_screening_dollars",
+        "A2_screening_dollars",
         chart,
         "Screening outcome of keyword-matched grants, share of dollars, by institute",
         f"Share of estimated dollars (nominal) awarded to keyword-matched grants of {k} NIH institutes, {span}, "
@@ -180,104 +184,123 @@ def main(run: str) -> None:
         "new: biomarker_report.dollar_table + stacked_bars (the report gives these dollars only in its screening table)",
     )
 
-    # 2. Intended use (report: dim1_by_institute) -----------------------------
-    f = figs["dim1_by_institute"]
+    base = f"{n_bio:,} grant-periods graded as biomarker research. {unit}"
+    rows_note = (
+        "Last column: graded grant-periods in the row; rows with fewer than "
+        f"{br.MIN_DENOM} are not shown as shares."
+    )
+    d3_note = (
+        "Evidence strength runs weak to strong, left to right "
+        f"(“{br.label(br.DIM3_UNRANKED[0])}” is not ranked)."
+    )
+    d1 = br.dim1_use_codes(order)
+    f1 = br.family_order(d1, br.code_families(d1))
+
+    # 1. Intended use, all institutes (report: dim1_by_institute, pooled column)
+    t = br.share_table(P, "dim1_family", f1, by="institute", by_order=inst, pooled=True)
+    t = t[t["institute"] == br.POOLED]
+    chart = br.heat_table(
+        t,
+        "dim1_family",
+        f1,
+        "institute",
+        [br.POOLED],
+        "",
+        "",
+        ramp,
+        col_labels={br.POOLED: f"All {k} institutes"},
+        cell=(150, 28),
+    )
     save(
-        "2_intended_use",
-        f["chart"],
-        "Intended biomarker use of biomarker-research grant-periods, by institute",
-        f"Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger share. "
-        f"{n_bio:,} grant-periods graded as biomarker research. {unit}",
+        "1_intended_use",
+        chart,
+        "Intended biomarker use of biomarker-research grant-periods",
+        f"Share of biomarker-research grant-periods with each intended use (sums to 100%); darker = larger "
+        f"share. {base}",
         n_bio,
         f"{n_bio:,} biomarker-research grant-periods",
-        "report figure dim1_by_institute, retitled",
+        "report figure dim1_by_institute, its all-institutes column only",
+        width_chars=70,
     )
 
-    # 3. Design x evidence (report: dim2_by_dim3) ------------------------------
-    f = figs["dim2_by_dim3"]
-    save(
-        "3_design_by_evidence",
-        f["chart"],
-        "Evidence strength for biomarker validity within each research design",
-        f"Each row is the biomarker-research grant-periods with one research design and sums to 100%; evidence "
-        f"strength runs weak to strong, left to right (“{br.label(br.DIM3_UNRANKED[0])}” is not ranked). "
-        f"Last column: graded grant-periods in the row; rows with fewer than {br.MIN_DENOM} are not shown as shares. "
-        f"{n_bio:,} grant-periods graded as biomarker research. {unit}",
-        n_bio,
-        f"{n_bio:,} biomarker-research grant-periods (row n in the figure)",
-        "report figure dim2_by_dim3, retitled",
-    )
+    # 2-4. Contrasts (report: dim1_by_dim2, dim1_by_dim3, dim2_by_dim3) --------
+    contrasts = [
+        (
+            "2_intended_use_by_design",
+            "dim1_by_dim2",
+            "Research design within each intended biomarker use",
+            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = "
+            f"larger share. {rows_note}",
+        ),
+        (
+            "3_intended_use_by_evidence",
+            "dim1_by_dim3",
+            "Evidence strength for biomarker validity within each intended biomarker use",
+            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%; darker = "
+            f"larger share. {d3_note} {rows_note}",
+        ),
+        (
+            "4_design_by_evidence",
+            "dim2_by_dim3",
+            "Evidence strength for biomarker validity within each research design",
+            "Each row is the biomarker-research grant-periods with one research design and sums to 100%; "
+            f"darker = larger share. {d3_note} {rows_note}",
+        ),
+    ]
+    for fid, rid, title, sub in contrasts:
+        save(
+            fid,
+            figs[rid]["chart"],
+            title,
+            f"{sub} {base}",
+            n_bio,
+            f"{n_bio:,} biomarker-research grant-periods (row n in the figure)",
+            f"report figure {rid}, retitled",
+        )
 
-    # 4. Surrogate endpoint (report: dim1_dollars + surrogate_summary) ---------
+    # 5. Surrogate endpoint (report: dim1_dollars + surrogate_summary) ---------
     f = figs["dim1_dollars"]
     rb = R[R["past_step0"]]
     n_rec_bio = int((rb["dollars"].fillna(0) > 0).sum())
     save(
-        "4_surrogate_endpoint",
+        "5_surrogate_endpoint",
         f["chart"],
         "Estimated dollars by intended biomarker use, with the surrogate endpoint count",
         f"{br.label('surrogate_endpoint')}: {sur['units_n']} of {sur['units_of']:,} graded biomarker-research "
         f"grant-periods ({sur['grants_n']} grants; weighted share {sur['share']:.2%}); "
         f"{sur['award_years_n']} graded award-years, estimated {br.usd(sur['usd'])} of {br.usd(sur['usd_of'])} "
         f"({sur['usd_share']:.2%}). Bars: estimated dollars (nominal) awarded to biomarker-research "
-        f"grants, from {n_rec_bio:,} graded award-years, {k} NIH institutes, {span}; an amount resting on fewer than {br.MIN_DENOM} graded award-years "
-        "is shown only for surrogate endpoint.",
+        f"grants, from {n_rec_bio:,} graded award-years, {k} NIH institutes, {span}; an amount resting on fewer "
+        f"than {br.MIN_DENOM} graded award-years is shown only for surrogate endpoint.",
         sur["units_of"],
         f"{sur['units_n']} of {sur['units_of']:,} biomarker-research grant-periods; {sur['award_years_n']} award-years",
         "report figure dim1_dollars, retitled; subtitle numbers from biomarker_report.surrogate_summary",
     )
 
-    # 5. Causal preclinical and RCT by institute (new: rows of two report tables)
-    d3 = br.share_table(
-        P, "dim3_code", br.dim3_order(order), by="institute", by_order=inst, pooled=True
-    )
-    d2 = br.share_table(
-        P, "dim2_primary", order[2], by="institute", by_order=inst, pooled=True
-    )
-    keep = {"causal_preclinical": d3, "experimental_rct": d2}
-    t = pd.concat(
-        [
-            x[x[c] == code].rename(columns={c: "code"})
-            for code, x in keep.items()
-            for c in [x.columns[1]]
-        ],
-        ignore_index=True,
-    )
-    n_inst = d3.drop_duplicates("institute").set_index("institute")["n_denom"]
-    cols = {
-        i: f"{'All ' + str(k) if i == br.POOLED else i} | n={n_inst[i]:,}"
-        for i in [br.POOLED, *inst]
-    }
-    rows = {
-        "causal_preclinical": "Evidence: causal, preclinical",
-        "experimental_rct": "Design: randomized controlled trial",
-    }
-    chart = br.heat_table(
-        t,
-        "code",
-        list(keep),
-        "institute",
-        [br.POOLED, *inst],
-        "",
-        "",
-        ramp,
-        col_labels=cols,
-        row_labels=rows,
-        cell=(50, 34),
-        bold_col=br.POOLED,
-    )
-    save(
-        "5_preclinical_rct_by_institute",
-        chart,
-        "Share of biomarker-research grant-periods graded “causal, preclinical” evidence and “randomized controlled trial” design, by institute",
-        "Top row: share with evidence strength “causal, preclinical” (Dimension 3). Bottom row: share with research "
-        "design “experimental: randomized controlled trial” (Dimension 2). The two rows come from different "
-        f"dimensions and do not add up. n = graded biomarker-research grant-periods per institute ({n_bio:,} in all). {unit}",
-        n_bio,
-        f"{n_bio:,} biomarker-research grant-periods (per-institute n in the column labels)",
-        "new: rows of the report's share_table for dim3_by_institute and appendix_dim2_codes, drawn with heat_table",
-        width_chars=118,
-    )
+    # 6-8. By institute (report: dim1/dim2/dim3_by_institute) ------------------
+    n_inst = P.groupby("institute")["unit"].nunique().reindex(inst).map("{:,}".format)
+    inst_n = ", ".join(f"{i} {n}" for i, n in n_inst.items())
+    by_inst = [
+        ("6_intended_use_by_institute", "dim1_by_institute", "Intended biomarker use"),
+        ("7_design_by_institute", "dim2_by_institute", "Research design"),
+        (
+            "8_evidence_by_institute",
+            "dim3_by_institute",
+            "Evidence strength for biomarker validity",
+        ),
+    ]
+    for fid, rid, what in by_inst:
+        extra = f" {d3_note}" if rid.startswith("dim3") else ""
+        save(
+            fid,
+            figs[rid]["chart"],
+            f"{what} of biomarker-research grant-periods, by institute",
+            "Each column is one institute's biomarker-research grant-periods and sums to 100%; darker = larger "
+            f"share.{extra} Graded grant-periods per institute: {inst_n}. {base}",
+            n_bio,
+            f"{n_bio:,} biomarker-research grant-periods (per-institute n in the subtitle)",
+            f"report figure {rid}, retitled",
+        )
 
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)
     keepcols = [
