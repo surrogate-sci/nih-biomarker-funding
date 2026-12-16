@@ -30,10 +30,6 @@ python3 scripts/process_all_years.py --start-year 2004 --end-year 2024 --skip-do
 python3 scripts/create_unified_dataset.py
 python3 scripts/generate_summary.py
 
-# Phase 2: LLM grading
-python3 scripts/run_calibration.py --model google/gemini-2.5-flash-lite --limit 5
-python3 scripts/run_calibration.py --model openai/gpt-4o-mini
-
 # Lint and format
 ruff check .
 ruff format .

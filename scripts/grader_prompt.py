@@ -1,7 +1,7 @@
 """
 NIH Biomarker Project — Grader prompt construction and API helpers.
 
-Library module imported by ``run_calibration.py`` and ``run_batch_grading.py``.
+Library module imported by ``inspect_task.py`` and ``generate_review.py``.
 No ``__main__`` block; not intended to be run directly.
 """
 
