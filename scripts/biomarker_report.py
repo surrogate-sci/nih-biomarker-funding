@@ -900,6 +900,7 @@ LABELS = {
     "stratification_diagnostic": "Stratification: diagnostic",
     "stratification_ambiguous": "Stratification: ambiguous",
     "assay_technology_unspecified": "Assay technology, use unspecified",
+    "biomarker_undecided": "Ambiguous biomarker research",
     "methods_causal": "Methods: causal",
     "methods_correlational": "Methods: correlational",
     # Dimension 2: research design
