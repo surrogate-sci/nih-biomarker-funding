@@ -128,10 +128,14 @@ def main(run: str) -> None:
     save(
         "1a_screening_grant_periods",
         f["chart"],
-        "Step 0 screening outcome of keyword-matched grant-periods, by institute",
+        "Screening outcome of keyword-matched grant-periods, by institute",
         f"Share of the {n_all:,} graded grant-periods in each outcome. All {k} institutes: "
-        + ", ".join(f"{br.label(c).lower()} {br.pct(v)}" for c, v in pooled.items())
-        + f". {unit}",
+        + ", ".join(
+            f"{br.label(c).lower()} {br.pct(v)} ({stage[c]['n']:,} graded)"
+            for c, v in pooled.items()
+        )
+        + ". A grant-period whose records carry different outcomes is split equally between them. "
+        + unit,
         n_all,
         f"{n_all:,} graded grant-periods",
         "report figure step0_by_institute (biomarker_report.build_figures), retitled",
@@ -163,7 +167,7 @@ def main(run: str) -> None:
     save(
         "1b_screening_dollars",
         chart,
-        "Step 0 screening outcome of keyword-matched grants, share of dollars, by institute",
+        "Screening outcome of keyword-matched grants, share of dollars, by institute",
         f"Share of estimated dollars (nominal) awarded to keyword-matched grants of {k} NIH institutes, {span}, "
         f"from {n_rec:,} graded award-years. All {k} institutes, of {br.usd(total)}: "
         + ", ".join(
@@ -206,6 +210,8 @@ def main(run: str) -> None:
 
     # 4. Surrogate endpoint (report: dim1_dollars + surrogate_summary) ---------
     f = figs["dim1_dollars"]
+    rb = R[R["past_step0"]]
+    n_rec_bio = int((rb["dollars"].fillna(0) > 0).sum())
     save(
         "4_surrogate_endpoint",
         f["chart"],
@@ -214,7 +220,7 @@ def main(run: str) -> None:
         f"grant-periods ({sur['grants_n']} grants; weighted share {sur['share']:.2%}); "
         f"{sur['award_years_n']} graded award-years, estimated {br.usd(sur['usd'])} of {br.usd(sur['usd_of'])} "
         f"({sur['usd_share']:.2%}). Bars: estimated dollars (nominal) awarded to biomarker-research "
-        f"grants, {k} NIH institutes, {span}; an amount resting on fewer than {br.MIN_DENOM} graded award-years "
+        f"grants, from {n_rec_bio:,} graded award-years, {k} NIH institutes, {span}; an amount resting on fewer than {br.MIN_DENOM} graded award-years "
         "is shown only for surrogate endpoint.",
         sur["units_of"],
         f"{sur['units_n']} of {sur['units_of']:,} biomarker-research grant-periods; {sur['award_years_n']} award-years",
@@ -257,7 +263,7 @@ def main(run: str) -> None:
         ramp,
         col_labels=cols,
         row_labels=rows,
-        cell=(52, 34),
+        cell=(50, 34),
         bold_col=br.POOLED,
     )
     save(
@@ -270,7 +276,7 @@ def main(run: str) -> None:
         n_bio,
         f"{n_bio:,} biomarker-research grant-periods (per-institute n in the column labels)",
         "new: rows of the report's share_table for dim3_by_institute and appendix_dim2_codes, drawn with heat_table",
-        width_chars=150,
+        width_chars=118,
     )
 
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)

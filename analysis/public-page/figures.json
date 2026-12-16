@@ -4,8 +4,8 @@
     {
       "figure": "1a_screening_grant_periods",
       "file": "1a_screening_grant_periods.png",
-      "title": "Step 0 screening outcome of keyword-matched grant-periods, by institute",
-      "subtitle": "Share of the 19,097 graded grant-periods in each outcome. All 12 institutes: biomarker research 56%, disease research without a biomarker component 28%, infrastructure or support 16%. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "title": "Screening outcome of keyword-matched grant-periods, by institute",
+      "subtitle": "Share of the 19,097 graded grant-periods in each outcome. All 12 institutes: biomarker research 56% (10,668 graded), disease research without a biomarker component 28% (5,226 graded), infrastructure or support 16% (3,204 graded). A grant-period whose records carry different outcomes is split equally between them. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 19097,
       "n_text": "19,097 graded grant-periods",
       "source": "report figure step0_by_institute (biomarker_report.build_figures), retitled"
@@ -13,7 +13,7 @@
     {
       "figure": "1b_screening_dollars",
       "file": "1b_screening_dollars.png",
-      "title": "Step 0 screening outcome of keyword-matched grants, share of dollars, by institute",
+      "title": "Screening outcome of keyword-matched grants, share of dollars, by institute",
       "subtitle": "Share of estimated dollars (nominal) awarded to keyword-matched grants of 12 NIH institutes, FY2004–2024, from 20,247 graded award-years. All 12 institutes, of $142.6B: biomarker research $78.0B (55%), disease research without a biomarker component $32.7B (23%), infrastructure or support $32.0B (22%). Unit: the award-year; an award-year's dollars follow the grade of its own abstract.",
       "n": 20247,
       "n_text": "20,247 graded award-years",
@@ -41,7 +41,7 @@
       "figure": "4_surrogate_endpoint",
       "file": "4_surrogate_endpoint.png",
       "title": "Estimated dollars by intended biomarker use, with the surrogate endpoint count",
-      "subtitle": "Surrogate endpoint: 5 of 10,681 graded biomarker-research grant-periods (5 grants; weighted share 0.05%); 6 graded award-years, estimated $171M of $78.0B (0.22%). Bars: estimated dollars (nominal) awarded to biomarker-research grants, 12 NIH institutes, FY2004–2024; an amount resting on fewer than 30 graded award-years is shown only for surrogate endpoint.",
+      "subtitle": "Surrogate endpoint: 5 of 10,681 graded biomarker-research grant-periods (5 grants; weighted share 0.05%); 6 graded award-years, estimated $171M of $78.0B (0.22%). Bars: estimated dollars (nominal) awarded to biomarker-research grants, from 11,299 graded award-years, 12 NIH institutes, FY2004–2024; an amount resting on fewer than 30 graded award-years is shown only for surrogate endpoint.",
       "n": 10681,
       "n_text": "5 of 10,681 biomarker-research grant-periods; 6 award-years",
       "source": "report figure dim1_dollars, retitled; subtitle numbers from biomarker_report.surrogate_summary"
