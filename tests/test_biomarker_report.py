@@ -812,6 +812,8 @@ class TestFigures(_SmallDenominators):
             br.SURFACE,
             br.REFERENCE,
             "#BDBDBD",
+            *br.EVIDENCE_COLORS.values(),
+            *br.DESIGN_COLORS.values(),
         }
         for fid, spec in self.specs.items():
             spec = {k: v for k, v in spec.items() if k != "datasets"}
@@ -819,6 +821,48 @@ class TestFigures(_SmallDenominators):
             self.assertLessEqual(
                 {c.upper() for c in found}, {c.upper() for c in allowed}, fid
             )
+
+    def test_category_colors_are_okabe_ito_from_charts_py(self):
+        charts = gr.load_screening().charts
+        palette = {c.upper() for c in charts.INSTITUTE_COLORS.values()}
+        for colors in (br.EVIDENCE_COLORS, br.DESIGN_COLORS, br.AGREEMENT_COLORS):
+            self.assertLessEqual({c.upper() for c in colors.values()}, palette)
+
+    def test_evidence_bars_stack_weak_to_strong(self):
+        spec = self.specs["dim3_by_institute"]
+        domains = [
+            n["domain"]
+            for n in _walk(spec)
+            if isinstance(n.get("domain"), list) and "range" in n
+        ]
+        self.assertIn([br.label(c) for c in br.EVIDENCE_COLORS], domains)
+
+    def test_agreement_dots_draw_estimates_and_intervals(self):
+        agree = pd.DataFrame(
+            [
+                {
+                    "dim": d,
+                    "kind": k,
+                    "pairs": 10,
+                    "grants": 5,
+                    "jaccard": 0.8,
+                    "jaccard_lo": 0.7,
+                    "jaccard_hi": 0.9,
+                    "mcc": 0.6,
+                    "mcc_lo": 0.5,
+                    "mcc_hi": 0.7,
+                }
+                for d in br.PAIR_DIMS
+                for k in ("identical", "changed", "difference")
+            ]
+        )
+        spec = br.agreement_dots(agree, "t", "s").to_dict()
+        marks = [
+            n["mark"]["type"] if isinstance(n["mark"], dict) else n["mark"]
+            for n in _walk(spec)
+            if "mark" in n
+        ]
+        self.assertEqual(sorted(marks), ["point", "point", "rule", "rule"])
 
     def test_chart_html_is_self_contained(self):
         html = br.chart_html(self.figs[0]["chart"], "fig1")

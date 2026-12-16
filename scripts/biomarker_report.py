@@ -1085,6 +1085,25 @@ FONT = "Helvetica Neue, Helvetica, Arial, sans-serif"
 TOO_FEW = "too few grants"
 FEW = "few grants"
 N_COLUMN = "Grant-periods (n)"
+# Okabe-Ito colours of analysis/biomarker-screening/charts.py. Checked with
+# the dataviz skill's validate_palette.js in drawn order (CVD and
+# normal-vision separation PASS); grey is charts.py's "Other" and marks the
+# level or family that is not part of the ranking.
+GREY = "#BBBBBB"
+EVIDENCE_COLORS = {  # Dimension 3, weak to strong: warm to cool
+    "correlational": "#D55E00",
+    "experimental_weak": "#E69F00",
+    "causal_preclinical": "#56B4E9",
+    "causal_clinical": "#0072B2",
+    "methods_for_causal": GREY,
+}
+EVIDENCE_DARK = {"causal_clinical"}  # fills that take white text
+DESIGN_COLORS = {  # Dimension 2 families
+    "observational_*": "#009E73",
+    "experimental_*": "#882255",
+    "methods_secondary_analysis": GREY,
+}
+DESIGN_DARK = {"experimental_*"}
 
 
 def _alt():
@@ -1156,30 +1175,39 @@ def stacked_bars(
     title: str,
     subtitle: str,
     width: int = 560,
+    hover: tuple[str, str] = ("Institute", "Step 0 outcome"),
+    row_n: bool = False,
 ):
     """Composition: one 100% bar per group, a segment per code, % printed.
 
     colors: code -> fill, in stacking order. dark: codes whose fill needs
-    white text. Groups keep the order of ``table``; POOLED is bold.
+    white text. Groups keep the order of ``table``; POOLED is bold. A group
+    whose shares are missing (``small``) gets no bar and says so. With
+    ``row_n`` each bar is followed by its raw n (graded grant-periods).
     """
     alt = _alt()
     order = list(colors)
     t = table.copy()
-    t["row"] = t[by].map(by_labels).fillna(t[by])
+    t["row"] = t[by].map({**LABELS, **by_labels}).fillna(t[by])
     rows = list(dict.fromkeys(t["row"]))
     t["seg"] = t[code].map(label)
     t["k"] = t[code].map(order.index)
-    t = t.sort_values([by, "k"])
+    t["group_k"] = t["row"].map(rows.index)
+    t = t.sort_values(["group_k", "k"])
     t["x1"] = t.groupby(by, sort=False)["share"].cumsum()
     t["x0"] = t["x1"] - t["share"]
     t["mid"] = (t["x0"] + t["x1"]) / 2
-    t["text"] = [pct(v) if v >= 0.04 else "" for v in t["share"]]
+    t["text"] = [pct(v) if v >= 0.04 else "" for v in t["share"].fillna(0)]
     t["ink"] = ["white" if c in dark else INK for c in t[code]]
-    t["share_text"] = t["share"].map(pct)
+    t["share_text"] = [
+        pct(v) if pd.notna(v) else f"not shown: fewer than {MIN_DENOM} graded"
+        for v in t["share"]
+    ]
     y = alt.Y(
         "row:N",
         sort=rows,
         title=None,
+        scale=alt.Scale(domain=rows),
         axis=alt.Axis(
             domain=False,
             ticks=False,
@@ -1188,45 +1216,263 @@ def stacked_bars(
         ),
     )
     base = alt.Chart(t)
-    bars = base.mark_bar(size=20, stroke="white", strokeWidth=1.5).encode(
-        y=y,
-        x=alt.X(
-            "x0:Q",
-            title=None,
-            scale=alt.Scale(domain=[0, 1], nice=False),
-            axis=alt.Axis(
-                format=".0%", values=[0, 0.25, 0.5, 0.75, 1], domain=False, ticks=False
+    bars = (
+        base.transform_filter("isValid(datum.share)")
+        .mark_bar(size=20, stroke="white", strokeWidth=1.5)
+        .encode(
+            y=y,
+            x=alt.X(
+                "x0:Q",
+                title=None,
+                scale=alt.Scale(domain=[0, 1], nice=False),
+                axis=alt.Axis(
+                    format=".0%",
+                    values=[0, 0.25, 0.5, 0.75, 1],
+                    domain=False,
+                    ticks=False,
+                ),
             ),
-        ),
-        x2="x1:Q",
-        color=alt.Color(
-            "seg:N",
-            sort=[label(c) for c in order],
-            scale=alt.Scale(
-                domain=[label(c) for c in order], range=list(colors.values())
+            x2="x1:Q",
+            color=alt.Color(
+                "seg:N",
+                sort=[label(c) for c in order],
+                scale=alt.Scale(
+                    domain=[label(c) for c in order], range=list(colors.values())
+                ),
+                legend=alt.Legend(
+                    title=None,
+                    orient="top",
+                    direction="horizontal",
+                    labelLimit=320,
+                    columns=3,
+                ),
             ),
-            legend=alt.Legend(
-                title=None, orient="top", direction="horizontal", labelLimit=320
-            ),
-        ),
-        tooltip=[
-            alt.Tooltip("row:N", title="Institute"),
-            alt.Tooltip("seg:N", title="Step 0 outcome"),
-            alt.Tooltip(f"{code}:N", title="Rubric code"),
-            alt.Tooltip("share_text:N", title="Weighted share"),
-            alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
-            alt.Tooltip(
-                "n_denom:Q",
-                title="Graded grant-periods in this bar (raw n)",
-                format=",",
-            ),
-        ],
+            tooltip=[
+                alt.Tooltip("row:N", title=hover[0]),
+                alt.Tooltip("seg:N", title=hover[1]),
+                alt.Tooltip(f"{code}:N", title="Rubric code"),
+                alt.Tooltip("share_text:N", title="Weighted share"),
+                alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
+                alt.Tooltip(
+                    "n_denom:Q",
+                    title="Graded grant-periods in this bar (raw n)",
+                    format=",",
+                ),
+            ],
+        )
     )
     text = base.mark_text(fontSize=12, fontWeight=500).encode(
         y=y, x="mid:Q", text="text:N", color=alt.Color("ink:N", scale=None)
     )
-    chart = alt.layer(bars, text).properties(width=width, height=alt.Step(30))
-    return _finish(chart, title, subtitle, width_chars=int((width + 250) / 6.4))
+    layers = [bars, text]
+    g = t.drop_duplicates(by).copy()
+    hidden = g[g["share"].isna()].assign(
+        x=0.0, note=f"not shown: fewer than {MIN_DENOM} graded grant-periods"
+    )
+    if len(hidden):
+        layers.append(
+            alt.Chart(hidden)
+            .mark_text(align="left", fontSize=12, color=INK_SOFT, fontStyle="italic")
+            .encode(y=y, x="x:Q", text="note:N")
+        )
+    if row_n:
+        g["x"] = 1.0
+        g["ntext"] = [
+            f"n = {v:,}" + (f" ({FEW})" if few and not small else "")
+            for v, few, small in zip(g["n_denom"], g["few"], g["small"])
+        ]
+        layers.append(
+            alt.Chart(g)
+            .mark_text(align="left", dx=8, fontSize=12, color=INK_SOFT)
+            .encode(y=y, x="x:Q", text="ntext:N")
+        )
+    chart = alt.layer(*layers).properties(width=width, height=alt.Step(30))
+    extra = 130 if row_n else 0
+    return _finish(chart, title, subtitle, width_chars=int((width + 250 + extra) / 6.4))
+
+
+def bar_multiples(
+    table: pd.DataFrame,
+    panel: str,
+    panel_order: list[str],
+    row: str,
+    row_order: list[str],
+    title: str,
+    subtitle: str,
+    color: str,
+    value: str = "share",
+    panel_labels: dict[str, str] | None = None,
+    row_labels: dict[str, str] | None = None,
+    bold_row: str | None = None,
+    hover: tuple[str, str] = ("Code", "Institute"),
+    columns: int = 4,
+    panel_width: int = 140,
+):
+    """Small multiples of horizontal bars: one panel per ``panel`` value, a
+    bar per ``row`` value, every panel on the same scale, value printed.
+
+    table: a ``share_table`` (value 'share') or a ``dollar_table`` (value
+    'usd_shown'). A missing value (fewer than MIN_DENOM graded) gets no bar
+    and prints "n < MIN_DENOM". bold_row: the row (code) printed bold.
+    """
+    alt = _alt()
+    money = value != "share"
+    fmt = usd if money else pct
+    unit = "award-years" if money else "grant-periods"
+    plab = {**LABELS, **(panel_labels or {})}
+    rlab = {**LABELS, **(row_labels or {})}
+    t = table.copy()
+    t["p"] = t[panel].map(plab).fillna(t[panel])
+    t["r"] = t[row].map(rlab).fillna(t[row])
+    t["bar"] = t[value].fillna(0.0)
+    t["text"] = [fmt(v) if pd.notna(v) else f"n < {MIN_DENOM}" for v in t[value]]
+    t["hover"] = [
+        fmt(v) if pd.notna(v) else f"not shown: fewer than {MIN_DENOM} graded {unit}"
+        for v in t[value]
+    ]
+    rows = [rlab.get(r, r) for r in row_order]
+    top = float(t["bar"].max()) or 1.0
+    y = alt.Y(
+        "r:N",
+        sort=rows,
+        title=None,
+        scale=alt.Scale(domain=rows, paddingInner=0.25),
+        axis=alt.Axis(
+            domain=False,
+            ticks=False,
+            labelPadding=6,
+            labelFontSize=11,
+            labelFontWeight=_bold_if(rlab.get(bold_row) if bold_row else None),
+        ),
+    )
+    x = alt.X(
+        "bar:Q",
+        title=None,
+        scale=alt.Scale(domain=[0, top * 1.45], nice=False),
+        axis=None,
+    )
+    tip = [
+        alt.Tooltip("p:N", title=hover[0]),
+        alt.Tooltip(f"{panel}:N", title=f"{hover[0]} (rubric code)"),
+        alt.Tooltip("r:N", title=hover[1]),
+        alt.Tooltip(
+            "hover:N", title="Estimated dollars" if money else "Weighted share"
+        ),
+        alt.Tooltip("n:Q", title=f"Graded {unit} (raw n)", format=","),
+    ]
+    if not money:
+        tip.append(
+            alt.Tooltip(
+                "n_denom:Q",
+                title="Graded grant-periods in the group (raw n)",
+                format=",",
+            )
+        )
+    base = alt.Chart(t)
+    charts = []
+    for p in panel_order:
+        name = plab.get(p, p)
+        d = base.transform_filter(alt.FieldEqualPredicate(field="p", equal=name))
+        bars = d.mark_bar(color=color, cornerRadiusEnd=2).encode(y=y, x=x, tooltip=tip)
+        text = d.mark_text(align="left", dx=4, fontSize=10.5, color=INK).encode(
+            y=y, x=x, text="text:N"
+        )
+        charts.append(
+            alt.layer(bars, text).properties(
+                width=panel_width,
+                height=alt.Step(14),
+                title=alt.Title(
+                    _wrap(name, int(panel_width / 5.2)),
+                    fontSize=12,
+                    fontWeight=600,
+                    anchor="start",
+                    color=INK,
+                    offset=6,
+                ),
+            )
+        )
+    grid = alt.concat(*charts, columns=columns, spacing=22)
+    return _finish(
+        grid, title, subtitle, width_chars=int(columns * (panel_width + 90) / 6.4)
+    )
+
+
+AGREEMENT_COLORS = {"identical": "#0072B2", "changed": "#E69F00"}
+
+
+def agreement_dots(agree: pd.DataFrame, title: str, subtitle: str):
+    """Agreement of paired gradings: estimate and 95% interval per dimension.
+
+    agree: ``pair_agreement_table`` output (its bootstrap intervals are drawn
+    as they are). Two panels (mean Jaccard, MCC); a row per dimension; one
+    dot per pair type (identical or changed abstract).
+    """
+    alt = _alt()
+    names = {**PAIR_DIMS, "step0": "Screening (Step 0 outcome)"}
+    t = agree[agree["kind"].isin(list(PAIR_TYPES))].copy()
+    t["row"] = t["dim"].map(names)
+    t["type"] = t["kind"].map(PAIR_TYPES)
+    rows = [names[d] for d in PAIR_DIMS]
+    types = list(PAIR_TYPES.values())
+    color = alt.Color(
+        "type:N",
+        sort=types,
+        scale=alt.Scale(domain=types, range=[AGREEMENT_COLORS[k] for k in PAIR_TYPES]),
+        legend=alt.Legend(title=None, orient="top", direction="horizontal"),
+    )
+    charts = []
+    for i, (m, what) in enumerate(
+        (("jaccard", "Mean Jaccard index"), ("mcc", "MCC (Gorodkin's R_K)"))
+    ):
+        d = t.assign(est=t[m], lo=t[f"{m}_lo"], hi=t[f"{m}_hi"])
+        d["text"] = [
+            f"{e:.2f} ({a:.2f}–{b:.2f})" for e, a, b in zip(d["est"], d["lo"], d["hi"])
+        ]
+        y = alt.Y(
+            "row:N",
+            sort=rows,
+            title=None,
+            scale=alt.Scale(domain=rows),
+            axis=alt.Axis(
+                domain=False, ticks=False, labelPadding=8, labelLimit=260, labels=i == 0
+            ),
+        )
+        off = alt.YOffset("type:N", sort=types, scale=alt.Scale(domain=types))
+        x = alt.X(
+            "est:Q",
+            title=None,
+            scale=alt.Scale(domain=[0, 1], nice=False),
+            axis=alt.Axis(
+                values=[0, 0.25, 0.5, 0.75, 1], format=".2f", domain=False, ticks=False
+            ),
+        )
+        tip = [
+            alt.Tooltip("row:N", title="Grade compared"),
+            alt.Tooltip("type:N", title="Pairs"),
+            alt.Tooltip("text:N", title=f"{what} (95% interval)"),
+            alt.Tooltip("pairs:Q", title="Pairs of gradings", format=","),
+            alt.Tooltip("grants:Q", title="Grants", format=","),
+        ]
+        base = alt.Chart(d)
+        rule = (
+            base.mark_rule(strokeWidth=2)
+            .encode(y=y, yOffset=off, x=x, x2="hi:Q", color=color, tooltip=tip)
+            .transform_calculate(est="datum.lo")
+        )
+        dots = base.mark_point(filled=True, size=70, opacity=1).encode(
+            y=y, yOffset=off, x=x, color=color, tooltip=tip
+        )
+        charts.append(
+            alt.layer(rule, dots).properties(
+                width=300,
+                height=alt.Step(18),
+                title=alt.Title(
+                    what, fontSize=13, fontWeight=600, anchor="start", color=INK
+                ),
+            )
+        )
+    chart = alt.hconcat(*charts, spacing=24).resolve_scale(color="shared")
+    return _finish(chart, title, subtitle, width_chars=int(900 / 6.4))
 
 
 def heat_table(
@@ -1960,7 +2206,10 @@ def build_figures(
     base_c = f"Weighted share of the {n_c} graded grant-periods (keyword-matched grants, {k} NIH institutes, {span})."
     base_p = f"Weighted share of the {n_p} grant-periods graded as biomarker research ({k} NIH institutes, {span})."
     hover = "Hover for rubric codes and raw counts."
-    d3_note = f"Evidence strength runs weak to strong, left to right or top to bottom; “{label(DIM3_UNRANKED[0])}” is not ranked."
+    d3_note = (
+        "Evidence strength runs weak to strong, left to right, warm to cool colours; "
+        f"“{label(DIM3_UNRANKED[0])}” (grey) is not ranked."
+    )
     early = (
         f"{_years(p0)} is drawn dashed with hollow points and is left out of the headline comparison."
         if a
@@ -1986,8 +2235,6 @@ def build_figures(
 
     # 1. Step 0 by institute -------------------------------------------------
     t = share_table(C, "step0", STEP0_ORDER, by="institute", by_order=inst, pooled=True)
-    b = t[(t["step0"] == BIOMARKER) & (t["institute"] != POOLED)].sort_values("share")
-    lo, hi = b.iloc[0], b.iloc[-1]
     add(
         "step0_by_institute",
         "step0",
@@ -2002,8 +2249,7 @@ def build_figures(
                 "not_applicable": ramp[0],
             },
             {BIOMARKER},
-            f"The screen keeps {pct(share_of(t, 'step0', BIOMARKER))} of keyword-matched grant-periods as biomarker research, "
-            f"from {pct(lo['share'])} at {lo['institute']} to {pct(hi['share'])} at {hi['institute']}",
+            "Screening outcome of keyword-matched grant-periods, by institute",
             f"Outcome of the screening step (Step 0) for each institute's graded grant-periods. {base_c}",
         ),
         f"Each bar is one institute's graded grant-periods and sums to 100%. {hover}",
@@ -2017,8 +2263,6 @@ def build_figures(
         x = by_period(CT[CT["institute"] == i], "step0", STEP0_ORDER)
         parts.append(x[x["step0"] == BIOMARKER].assign(institute=i))
     t = pd.concat(parts, ignore_index=True)
-    a0 = float(pooled.loc[pooled["period"] == pa, "share"].iloc[0])
-    a1 = float(pooled.loc[pooled["period"] == p1, "share"].iloc[0])
     add(
         "step0_over_time",
         "step0",
@@ -2027,8 +2271,7 @@ def build_figures(
             "institute",
             [POOLED, *inst],
             periods,
-            f"The share of keyword-matched grant-periods the screen keeps went from {pct(a0)} in {_years(pa)} "
-            f"to {pct(a1)} in {_years(p1)}",
+            "Share of keyword-matched grant-periods kept as biomarker research, by period and institute",
             f"Share of graded grant-periods that the screening step (Step 0) keeps as biomarker research, by {BIN_YEARS}-fiscal-year period. "
             f"Blue line: the institute. Thin grey line: all {k} institutes, for comparison. All panels share the same axes.",
             core_color,
@@ -2041,10 +2284,9 @@ def build_figures(
         f"The values of {_years(pa)} and {_years(p1)} are printed. {early} {hover}",
     )
 
-    # 3. Intended use by institute ------------------------------------------
-    def use_by_institute(fid, section, code, codes, what):
+    # 3. Intended use by institute: small multiples, one panel per family ----
+    def use_by_institute(fid, section, code, codes, what, title):
         t = share_table(P, code, codes, by="institute", by_order=inst, pooled=True)
-        top = t[t["institute"] == POOLED].sort_values("share", ascending=False)
         add(
             fid,
             section,
@@ -2054,19 +2296,35 @@ def build_figures(
                 codes,
                 "institute",
                 [POOLED, *inst],
-                f"{_short(top.iloc[0][code])} ({pct(top.iloc[0]['share'])}) and {_short(top.iloc[1][code])} "
-                f"({pct(top.iloc[1]['share'])}) are the most common {what}",
+                title,
                 f"Each column is one institute's biomarker-research grant-periods and sums to 100%. Darker = larger share. {base_p}",
                 ramp,
                 col_labels=col_short,
                 bold_col=POOLED,
                 hover=("Code", "Institute"),
             ),
-            f"Read down a column to see how one institute's grant-periods split; read across a row to compare institutes. {hover}",
+            f"A lookup table of the {what}. Read down a column to see how one institute's grant-periods split; "
+            f"read across a row to compare institutes. {hover}",
         )
 
-    use_by_institute(
-        "dim1_by_institute", "dim1", "dim1_family", f1, "intended biomarker uses"
+    t = share_table(P, "dim1_family", f1, by="institute", by_order=inst, pooled=True)
+    add(
+        "dim1_by_institute",
+        "dim1",
+        bar_multiples(
+            t,
+            "dim1_family",
+            f1,
+            "institute",
+            [POOLED, *inst],
+            "Intended biomarker use, by institute",
+            f"One panel per intended use; each bar is the share of an institute's biomarker-research grant-periods "
+            f"with that use. All panels share one scale. {base_p}",
+            core_color,
+            row_labels=col_short,
+            bold_row=POOLED,
+        ),
+        f"An institute's bars across all panels sum to 100%. {hover}",
     )
 
     # 4-5. Dollars -------------------------------------------------------------
@@ -2079,7 +2337,7 @@ def build_figures(
     sur = surrogate_summary(tables)
     sur_code = ALWAYS_SHOWN[0]
 
-    def dollars_pooled(fid, section, code, codes, title=None):
+    def dollars_pooled(fid, section, code, codes, title):
         t = dollar_table(RP, code, codes, keep=ALWAYS_SHOWN)
         add(
             fid,
@@ -2087,9 +2345,7 @@ def build_figures(
             amount_bars(
                 t,
                 code,
-                title
-                or f"{_short(sur_code)} uses received an estimated {usd(sur['usd'])} of the {usd(sur['usd_of'])} "
-                f"awarded to biomarker-research grants ({small_pct(sur['usd_share'])})",
+                title,
                 f"Estimated dollars awarded to biomarker-research grants by intended use, all {k} institutes, {span}, "
                 "nominal dollars, largest first.",
                 core_color,
@@ -2097,51 +2353,38 @@ def build_figures(
             f"{dollar_note}, except “{label(sur_code)}”, which is shown with its n. {hover}",
         )
 
-    dollars_pooled("dim1_dollars", "dollars", "dim1_family", f1)
+    dollars_pooled(
+        "dim1_dollars",
+        "dollars",
+        "dim1_family",
+        f1,
+        "Estimated dollars to biomarker-research grants, by intended use",
+    )
     t = dollar_table(
         RP, "dim1_family", f1, by="institute", by_order=inst, keep=ALWAYS_SHOWN
     )
-    top = t.sort_values("usd_shown", ascending=False).iloc[0]
     add(
         "dim1_dollars_by_institute",
         "dollars",
-        heat_table(
+        bar_multiples(
             t,
             "dim1_family",
             f1,
             "institute",
             inst,
-            f"The largest single block is {top['institute']}'s {_short(top['dim1_family']).lower()} grants: {usd(top['usd'])}",
-            f"Estimated dollars awarded to biomarker-research grants by intended use and institute, {span}, nominal "
-            f"dollars. Darker = more dollars. Blank = fewer than {MIN_DENOM} graded award-years.",
-            ramp,
+            "Estimated dollars to biomarker-research grants, by intended use and institute",
+            f"One panel per intended use; each bar is an institute's estimated dollars, {span}, nominal. All panels "
+            f"share one scale. “n < {MIN_DENOM}”: fewer than {MIN_DENOM} graded award-years.",
+            core_color,
             value="usd_shown",
-            cell=(54, 28),
-            hover=("Code", "Institute"),
         ),
-        f"{dollar_note} (blank cell), except the “{label(sur_code)}” row, which rests on "
+        f"{dollar_note} (“n < {MIN_DENOM}”), except in the “{label(sur_code)}” panel, which rests on "
         f"{sur['award_years_n']} graded award-years in all. {hover}",
     )
 
     # 6. Intended use over time ------------------------------------------------
-    def over_time(fid, section, code, codes, what, columns=5, size=(114, 110)):
+    def over_time(fid, section, code, codes, what, title, columns=5, size=(114, 110)):
         t = by_period(PT, code, codes)
-        wide = t.pivot(index=code, columns="period", values="share")
-        change = (wide[p1] - wide[pa]).abs().sort_values(ascending=False)
-        c = change.index[0]
-        if change.iloc[0] - change.iloc[1] >= 0.01:
-            verb = "rose" if wide.loc[c, p1] > wide.loc[c, pa] else "fell"
-            head = (
-                f"{_short(c)} {verb} the most: from {pct(wide.loc[c, pa])} of biomarker-research grant-periods in "
-                f"{_years(pa)} to {pct(wide.loc[c, p1])} in {_years(p1)}"
-            )
-        else:  # no clear largest mover: report the largest group instead
-            c = wide[p1].idxmax()
-            head = (
-                f"{_short(c)} went from {pct(wide.loc[c, pa])} of biomarker-research grant-periods in {_years(pa)} to "
-                f"{pct(wide.loc[c, p1])} in {_years(p1)}; no {what} moved by more than "
-                f"{math.ceil(change.iloc[0] * 100 - 1e-9)} points"
-            )
         add(
             fid,
             section,
@@ -2150,7 +2393,7 @@ def build_figures(
                 code,
                 codes,
                 periods,
-                head,
+                title,
                 f"Share of biomarker-research grant-periods with each {what}, by {BIN_YEARS}-fiscal-year period, all {k} institutes. "
                 "All panels share the same axes, so heights are comparable.",
                 core_color,
@@ -2162,14 +2405,71 @@ def build_figures(
             f"100%. The values of {_years(pa)} and {_years(p1)} are printed. {early} {hover}",
         )
 
-    over_time("dim1_over_time", "dim1_time", "dim1_family", f1, "intended use")
+    over_time(
+        "dim1_over_time",
+        "dim1_time",
+        "dim1_family",
+        f1,
+        "intended use",
+        "Intended biomarker use, by period",
+    )
 
-    # 7. Research design by institute ---------------------------------------
-    use_by_institute("dim2_by_institute", "dim2", "dim2_family", f2, "research designs")
+    # 7. Research design by institute: one 100% bar per institute -------------
+    def by_institute_bars(fid, section, code, codes, colors, dark, title, note):
+        t = share_table(P, code, codes, by="institute", by_order=inst, pooled=True)
+        add(
+            fid,
+            section,
+            stacked_bars(
+                t,
+                "institute",
+                row_full,
+                code,
+                colors,
+                dark,
+                title,
+                f"Each bar is one institute's biomarker-research grant-periods and sums to 100%. {base_p}",
+                hover=("Institute", "Code"),
+                row_n=True,
+            ),
+            f"{note}n = graded grant-periods in the bar. {hover}",
+        )
 
-    # 8, 11, 12. Matrices -----------------------------------------------------
-    def matrix(
-        fid, section, row, rows, col, cols, title_fn, what, cell, wrap=None, angle=0
+    by_institute_bars(
+        "dim2_by_institute",
+        "dim2",
+        "dim2_family",
+        f2,
+        DESIGN_COLORS,
+        DESIGN_DARK,
+        "Research design, by institute",
+        "",
+    )
+
+    # 8, 11, 12. One 100% bar per row group ----------------------------------
+    def matrix(fid, section, row, rows, col, cols, title, what, colors, dark):
+        t = share_table(P, col, cols, by=row, by_order=rows, keep=ALWAYS_SHOWN)
+        add(
+            fid,
+            section,
+            stacked_bars(
+                t,
+                row,
+                {},
+                col,
+                colors,
+                dark,
+                title,
+                f"Each bar is the biomarker-research grant-periods with one {what} and sums to 100%. {base_p}",
+                hover=("Row", "Segment"),
+                row_n=True,
+            ),
+            f"n = graded grant-periods in the bar. Bars with fewer than {MIN_DENOM} graded grant-periods are not "
+            f"shown as shares.{kept_note(t, row)} {hover}",
+        )
+
+    def table_matrix(
+        fid, section, row, rows, col, cols, title, what, cell, wrap=None, angle=0
     ):
         t = share_table(P, col, cols, by=row, by_order=rows, keep=ALWAYS_SHOWN)
         add(
@@ -2181,7 +2481,7 @@ def build_figures(
                 rows,
                 col,
                 cols,
-                title_fn(t),
+                title,
                 f"Each row is the biomarker-research grant-periods with one {what} and sums to 100%. Darker = larger share. "
                 "The last column gives the number of graded grant-periods in the row.",
                 ramp,
@@ -2191,17 +2491,9 @@ def build_figures(
                 hover=("Row", "Column"),
                 col_angle=angle,
             ),
-            f"{base_p} Rows with fewer than {MIN_DENOM} graded grant-periods are not shown as shares.{kept_note(t, row)} {hover}",
+            f"A lookup table. {base_p} Rows with fewer than {MIN_DENOM} graded grant-periods are not shown as "
+            f"shares.{kept_note(t, row)} {hover}",
         )
-
-    def majority(t, row, col, code):
-        ok = t[~t["few"]]
-        top = ok.loc[ok.groupby(row)["share"].idxmax()]
-        return int((top[col] == code).sum()), top[row].nunique()
-
-    def t_design(t):
-        n, m = majority(t, "dim1_family", "dim2_family", "observational_*")
-        return f"Observational designs are the most common design in {n} of {m} intended uses"
 
     matrix(
         "dim1_by_dim2",
@@ -2210,51 +2502,31 @@ def build_figures(
         f1,
         "dim2_family",
         f2,
-        t_design,
+        "Research design within each intended biomarker use",
         "intended use",
-        (150, 28),
-        {
-            "observational_*": "Observational | (6 codes)",
-            "experimental_*": "Experimental | (3 codes)",
-            "methods_secondary_analysis": "Methods / | secondary analysis",
-        },
+        DESIGN_COLORS,
+        DESIGN_DARK,
     )
 
     # 9-10. Evidence strength -------------------------------------------------
-    t = share_table(P, "dim3_code", d3, by="institute", by_order=inst, pooled=True)
-    top = t[t["institute"] == POOLED].sort_values("share", ascending=False).iloc[0]
-    add(
+    by_institute_bars(
         "dim3_by_institute",
         "dim3",
-        heat_table(
-            t,
-            "dim3_code",
-            d3,
-            "institute",
-            [POOLED, *inst],
-            f"{pct(top['share'])} of biomarker-research grant-periods are graded “{label(top['dim3_code']).lower()}” on evidence for "
-            f"biomarker validity; {pct(share_of(t, 'dim3_code', 'causal_clinical'))} are graded “causal, clinical”",
-            f"Each column is one institute's biomarker-research grant-periods and sums to 100%. Darker = larger share. {base_p}",
-            ramp,
-            col_labels=col_short,
-            bold_col=POOLED,
-            hover=("Code", "Institute"),
-        ),
-        f"{d3_note} {hover}",
+        "dim3_code",
+        d3,
+        EVIDENCE_COLORS,
+        EVIDENCE_DARK,
+        "Evidence strength for biomarker validity, by institute",
+        f"{d3_note} ",
     )
-    over_time("dim3_over_time", "dim3", "dim3_code", d3, "evidence-strength grade")
-
-    wrap3 = {
-        "experimental_weak": "Experimental, | weak",
-        "causal_preclinical": "Causal, | preclinical",
-        "causal_clinical": "Causal, | clinical",
-        "methods_for_causal": "Methods for | causal validation",
-    }
-
-    def t_evidence(t):
-        n, m = majority(t, t.columns[0], "dim3_code", "correlational")
-        return f"“Correlational” is the most common evidence grade in {n} of {m} intended uses"
-
+    over_time(
+        "dim3_over_time",
+        "dim3",
+        "dim3_code",
+        d3,
+        "evidence-strength grade",
+        "Evidence strength for biomarker validity, by period",
+    )
     matrix(
         "dim1_by_dim3",
         "dim3",
@@ -2262,19 +2534,11 @@ def build_figures(
         f1,
         "dim3_code",
         d3,
-        t_evidence,
+        "Evidence strength within each intended biomarker use",
         "intended use",
-        (96, 28),
-        wrap3,
+        EVIDENCE_COLORS,
+        EVIDENCE_DARK,
     )
-
-    def t_rct(t):
-        r = t[t["dim2_primary"] == "experimental_rct"].set_index("dim3_code")["share"]
-        return (
-            f"{pct(r['experimental_weak'])} of randomized-trial grant-periods are graded “experimental, weak” on evidence for "
-            f"the biomarker; {pct(r['causal_clinical'])} are graded “causal, clinical”"
-        )
-
     matrix(
         "dim2_by_dim3",
         "rct",
@@ -2282,10 +2546,10 @@ def build_figures(
         d2,
         "dim3_code",
         d3,
-        t_rct,
+        "Evidence strength within each research design",
         "research design",
-        (96, 28),
-        wrap3,
+        EVIDENCE_COLORS,
+        EVIDENCE_DARK,
     )
 
     # 13. Clinical vs Research -------------------------------------------------
@@ -2309,12 +2573,6 @@ def build_figures(
             d3,
         ),
     ]
-    gaps = []
-    for _, t, code, _ in panels:
-        w = t.pivot(index=code, columns="category", values="share")
-        d = (w[cats[0]] - w[cats[1]]).abs()
-        gaps.append((float(d.max()), d.idxmax(), w.loc[d.idxmax()]))
-    _, top, sb = max(gaps, key=lambda x: x[0])
     add(
         "clinical_vs_research",
         "category",
@@ -2322,20 +2580,29 @@ def build_figures(
             panels,
             "category",
             category_colors,
-            f"The largest difference between {cats[0]} and {cats[1]} biomarker research: “{_short(top)}”, "
-            f"{pct(sb[cats[0]])} of {cats[0]} and {pct(sb[cats[1]])} of {cats[1]} grant-periods",
+            f"{cats[0]} and {cats[1]} biomarker-research grants: intended use, research design and evidence strength",
             f"Shares of biomarker-research grant-periods within each grant category, all {k} institutes, {span}. "
             "All three panels share one scale.",
         ),
         f"{unit_g} Weighted shares. Within a panel each colour sums to 100%. {d3_note} {hover}",
     )
 
-    # Appendix: the same tables with full codes -------------------------------
+    # Appendix: lookup tables with full codes ---------------------------------
     use_by_institute(
-        "appendix_dim1_codes", "appendix", "dim1_primary", d1, "intended biomarker uses"
+        "appendix_dim1_codes",
+        "appendix",
+        "dim1_primary",
+        d1,
+        "intended biomarker uses",
+        "Intended biomarker use, full rubric codes, by institute",
     )
     use_by_institute(
-        "appendix_dim2_codes", "appendix", "dim2_primary", d2, "research designs"
+        "appendix_dim2_codes",
+        "appendix",
+        "dim2_primary",
+        d2,
+        "research designs",
+        "Research design, full rubric codes, by institute",
     )
     dollars_pooled(
         "appendix_dim1_code_dollars",
@@ -2344,42 +2611,44 @@ def build_figures(
         d1,
         "Estimated dollars by intended use, full rubric codes",
     )
-
-    def t_plain(what):
-        return lambda t: f"{what}, full rubric codes"
-
-    matrix(
+    wrap3 = {
+        "experimental_weak": "Experimental, | weak",
+        "causal_preclinical": "Causal, | preclinical",
+        "causal_clinical": "Causal, | clinical",
+        "methods_for_causal": "Methods for | causal validation",
+    }
+    table_matrix(
         "appendix_dim1_by_dim2_codes",
         "appendix",
         "dim1_primary",
         d1,
         "dim2_primary",
         d2,
-        t_plain("Research design within each intended use"),
+        "Research design within each intended use, full rubric codes",
         "intended use",
         (52, 26),
         angle=-35,
     )
-    matrix(
+    table_matrix(
         "appendix_dim1_by_dim3_codes",
         "appendix",
         "dim1_primary",
         d1,
         "dim3_code",
         d3,
-        t_plain("Evidence strength within each intended use"),
+        "Evidence strength within each intended use, full rubric codes",
         "intended use",
         (96, 26),
         wrap3,
     )
-    matrix(
+    table_matrix(
         "appendix_dim2_family_by_dim3",
         "appendix",
         "dim2_family",
         f2,
         "dim3_code",
         d3,
-        lambda t: "Evidence strength within each research-design family",
+        "Evidence strength within each research-design family",
         "research-design family",
         (96, 28),
         wrap3,
