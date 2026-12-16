@@ -52,3 +52,8 @@ env/
 # Results
 results_summary.md
 logs/
+
+# Rendered Quarto reports (render locally; see analysis/README.md)
+analysis/*.html
+analysis/*_files/
+.quarto/
