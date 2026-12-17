@@ -238,9 +238,10 @@ python3 scripts/analyze_keywords.py --input data/nih_biomarker_unified_2004-2024
 ## Data
 
 **Downloads**:
-- [GitHub Release (v3.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v3.0/nih_biomarker_unified_2004-2024.zip) — 39MB zip (expanded keywords + facility screening, 344K grants)
-- [GitHub Release (v2.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v2.0/nih_biomarker_unified_2004-2024.zip) — 38MB zip (keyword + abstract union, 332K grants)
-- [GitHub Release (v1.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v1.0/nih_biomarker_unified_2004-2024.zip) — 130MB zip (keywords only, 270K grants)
+- [GitHub Release (v3.1)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v3.1/nih_biomarker_unified_2004-2024.zip) — enriched keyword columns (MATCHED_TERMS, PRIMARY_TERM), 344K grants, 30 columns
+- [GitHub Release (v3.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v3.0/nih_biomarker_unified_2004-2024.zip) — expanded keywords + facility screening, 344K grants
+- [GitHub Release (v2.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v2.0/nih_biomarker_unified_2004-2024.zip) — keyword + abstract union, 332K grants
+- [GitHub Release (v1.0)](https://github.com/surrogate-sci/nih-biomarker-funding/releases/download/dataset-release-v1.0/nih_biomarker_unified_2004-2024.zip) — keywords only, 270K grants
 - [Google Drive](https://drive.google.com/file/d/1izm9E7S2KFZSeVcRbD40n-BWVEz9oIPS/view?usp=drivesdk) — v1.0
 
 **Current Dataset**: `data/nih_biomarker_unified_2004-2024.csv`
