@@ -14,8 +14,9 @@ Datawrapper chart IDs:
 Dataset: nih_biomarker_unified_2004-2024.csv, v3.0 (generated 2026-04-03)
   Term definitions: scripts/keyword_terms.py (CORE_BIOMARKER_TERMS,
                     EXPANDED_BIOMARKER_TERMS) — do not edit terms here.
-  Core  = grants flagged EXPLICIT_BIOMARKER=TRUE  ($61.84B total, 127,394 grants)
-  Expanded = all grants in the unified dataset    ($175.22B total, 344,550 grants)
+  Core  = records flagged EXPLICIT_BIOMARKER=TRUE  ($61.84B total, 127,394 award records)
+  Expanded = all records in the unified dataset    ($175.22B total, 344,550 award records)
+  Dollar totals sum TOTAL_COST over the 279,949 records that report it.
 
 Usage:
     python3 scripts/plot_public_figures.py [--export-only]
@@ -71,16 +72,17 @@ CORE_ANNUAL_B = [
 BAD_YEARS = {2005, 2006}
 
 # ---------------------------------------------------------------------------
-# BLS CPI-U annual averages — used for inflation adjustment
-# Base year: 2024 (314.0)
-# Source: https://www.bls.gov/cpi/tables/supplemental-files/historical-cpi-u-202501.xlsx
+# BLS CPI-U annual averages (US city average, all items, 1982-84=100), as
+# published to three decimals — used for inflation adjustment
+# Base year: 2024 (313.689)
+# Source: https://www.bls.gov/cpi/tables/supplemental-files/historical-cpi-u-202412.pdf
 # ---------------------------------------------------------------------------
 CPI_U = {
-    2004: 188.9, 2005: 195.3, 2006: 201.6, 2007: 207.3, 2008: 215.3,
-    2009: 214.5, 2010: 218.1, 2011: 224.9, 2012: 229.6, 2013: 233.0,
-    2014: 236.7, 2015: 237.0, 2016: 240.0, 2017: 245.1, 2018: 251.1,
-    2019: 255.7, 2020: 258.8, 2021: 270.0, 2022: 292.7, 2023: 304.7,
-    2024: 314.0,
+    2004: 188.883, 2005: 195.292, 2006: 201.592, 2007: 207.342, 2008: 215.303,
+    2009: 214.537, 2010: 218.056, 2011: 224.939, 2012: 229.594, 2013: 232.957,
+    2014: 236.736, 2015: 237.017, 2016: 240.007, 2017: 245.120, 2018: 251.107,
+    2019: 255.657, 2020: 258.811, 2021: 270.970, 2022: 292.655, 2023: 304.702,
+    2024: 313.689,
 }
 CPI_BASE_YEAR = 2024
 

@@ -10,16 +10,12 @@ triggers the Datawrapper publish workflow
 (.github/workflows/biomarker_funding_datawrapper.yml).
 
 Definitions (same as plot_public_figures.py):
-  Expanded = all grants in the unified dataset
-  Core     = grants with EXPLICIT_BIOMARKER == True
+  Expanded = all award records in the unified dataset
+  Core     = records with EXPLICIT_BIOMARKER == True
   Spending = sum of TOTAL_COST by FY; rows with TOTAL_COST missing are not counted
   Annual values are rounded to 0.01 $B before cumulating.
-  2024 dollars use the CPI_U table below: BLS CPI-U annual averages (US city
-  average, all items, 1982-84=100) as published, base 2024. Source:
-  https://www.bls.gov/cpi/tables/supplemental-files/historical-cpi-u-202412.pdf
-  plot_public_figures.py has an older, 1-decimal copy with wrong 2021 and 2024
-  values; it is not edited here because a push to main that touches it
-  publishes to Datawrapper.
+  2024 dollars use the CPI_U table in plot_public_figures.py (BLS CPI-U annual
+  averages as published, base 2024).
 
 These are totals for the keyword-matched pool, before any LLM screen.
 
@@ -44,24 +40,14 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "analysis" / "biomarker-screening"))
 
 from charts import CORE_COLOR, EXPANDED_COLOR  # noqa: E402
-from plot_public_figures import BAD_YEARS, YEARS, cumulative  # noqa: E402
-
-# BLS CPI-U annual averages, as published (3 decimals).
-CPI_U = {
-    2004: 188.883, 2005: 195.292, 2006: 201.592, 2007: 207.342, 2008: 215.303,
-    2009: 214.537, 2010: 218.056, 2011: 224.939, 2012: 229.594, 2013: 232.957,
-    2014: 236.736, 2015: 237.017, 2016: 240.007, 2017: 245.120, 2018: 251.107,
-    2019: 255.657, 2020: 258.811, 2021: 270.970, 2022: 292.655, 2023: 304.702,
-    2024: 313.689,
-}  # fmt: skip
-CPI_BASE_YEAR = 2024
-
-
-def inflation_adjust(annual: list[float], years: list[int]) -> list[float]:
-    """Convert annual $B to CPI_BASE_YEAR dollars, rounded to 0.01."""
-    base_cpi = CPI_U[CPI_BASE_YEAR]
-    return [round(v * base_cpi / CPI_U[y], 2) for v, y in zip(annual, years)]
-
+from plot_public_figures import (  # noqa: E402
+    BAD_YEARS,
+    CPI_BASE_YEAR,
+    CPI_U,
+    YEARS,
+    cumulative,
+    inflation_adjust,
+)
 
 NOTES = "FY2005–06 likely undercounted despite title, term, and abstract search"
 

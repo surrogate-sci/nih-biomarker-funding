@@ -51,7 +51,7 @@ process_all_years.py  →  filter_biomarker_projects.py  →  data/filtered/biom
                                                               ↓
                                                        create_unified_dataset.py
                                                               ↓
-                                                       nih_biomarker_unified_2004-2024.csv (344,550 grants)
+                                                       nih_biomarker_unified_2004-2024.csv (344,550 award records)
 ```
 
 - **Term sets**: core (13 terms) and expanded (36 terms). Core includes explicit biomarker/marker language plus definite biomarker concepts (endophenotype, intermediate outcome/endpoint, digital endpoint) and decision-making terms (risk stratification, patient selection, companion diagnostic, predicting response, response to therapy). Expanded adds diagnostics, stratification, precision medicine, and signature terms.
@@ -135,7 +135,7 @@ gold-label calibration. See Issue #20 for full plan.
 | `data/niehs_sample_byyear_seed42.csv` | 300 NIEHS grants: 10/yr FY2004–2013, 20/yr FY2014–2023, seed 42 |
 | `data/niehs300_plus_grant_abstracts_v31.csv` | NIEHS 300 + 20 grants from `~/Downloads/grant_abstracts_v31.csv` (`SOURCE` column; prior labels in `PRIOR_*`) |
 | `data/march-pilot-nci-2k/` | Archived March 2026 pilot: oncology sample, grading outputs, calibration results, grading visualizations |
-| `data/nih_biomarker_unified_2004-2024.csv` | 344,550 grants (276K keyword + 68K abstract-only), 30 columns, v3.1 |
+| `data/nih_biomarker_unified_2004-2024.csv` | 344,550 award records (276K keyword + 68K abstract-only), 30 columns, v3.1 |
 | `logs/manifest.csv` | Run manifest for all `inspect eval` / `inspect score` calls — append after every run (schema: Issue #41) |
 
 ## Commands
