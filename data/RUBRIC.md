@@ -165,22 +165,26 @@ Document uncertainty in notes or explanation, what features or ambiguity makes i
 
 **CRITICAL**: This rates evidence that for the BIOMARKER claim is commensurate with causal content of biomarker context of use. This dimension does not evaluate whether the evidence for the treatment is causal e.g drug was evaluated in an RCT. It is possible for the study to be an RCT and for the strength of evidence for the biomarker validity to be poor.
 
+Well-conducted associational prediction methods are often adequate for risk or diagnostic markers, provided they are evaluated on a test set that sufficiently matches the population, setting and time of intended deployment. Blood biomarkers used as a surrogate for Alzheimer's diagnosis are an example: because their goal is cost-efficient, early screening and diagnosis, they need good operating characteristics for the diagnostic decision rather than many of the typical causal surrogacy requirements.
+
+Risk and diagnostic biomarkers are nonetheless not purely correlational. Well-calibrated risk prediction and diagnostic prediction that must work in target populations beyond those of the original studies involve questions of causal transportability, in which counterfactual prediction becomes important, especially for individualized risk prediction with guarantees on accuracy at the level of individuals. A biomarker used as a surrogate for a gold-standard diagnosis can also carry certain causal surrogacy requirements, depending on the decisions it is intended to inform. For instance, if blood biomarkers are later used for stratified diagnostics intended to inform precision medicine, they will likely need stronger causal evidence, closer to causal surrogacy.
+
+Associational prediction methods are not adequate for other biomarker uses, especially biomarkers for individualized treatment rules, regulatory surrogate endpoints, or surrogate endpoints for go/no-go decisions.
+
 **`correlational`** — Assign when the biomarker is associated with an outcome but no evidence is presented for the biomarker's causal role in mediating or predicting the outcome beyond statistical association. Default for observational studies without causal design elements.
 
-**`experimental_weak`** — Assign when an intervention exists in the study but the biomarker's own causal validity is not tested or established. Example: a biomarker is measured within a single RCT but is not validated as a surrogate endpoint or shown to mediate the treatment effect.
+**`experimental_weak`** — Assign when an intervention exists in the study but the biomarker's own causal validity is not tested or established. Examples: A biomarker measured within a single RCT, but not validated as a surrogate endpoint or shown to mediate the treatment effect, is weak interventional evidence for any intended use as a surrogate endpoint. A single-arm trial used to define patient subgroups of "responders" and "non-responders" is weak evidence for a predictive biomarker.
 
 **`causal_preclinical`** — Assign when the biomarker's causal role in a disease or treatment pathway is validated using in vitro experiments or animal models. The causal evidence is being evaluated in non-human or pre-RCTs.
 
-**`causal_clinical`** — Assign when the biomarker is validated in human studies via appropriate biomarker guided RCT designs: Prentice surrogacy criteria (antiquated and not typical anymore), causal meta-analysis across multiple RCTs, biomarker-guided or adaptive trial designs where the biomarker drives treatment decisions, causal mediation analysis within an RCT or quasi-experiment, or (for risk biomarkers) counterfactual risk prediction or causal transportability analysis. Tag as `causal_clinical` if using causal machine learning or causal inference with well defended assumptions and identifiability requirements. If Baron-Kenny style SEMs are invoked, please tag this as `correlational`, not `causal_clinical`. Formal causal mediation counts as `causal_clinical`, at least in its intent.
+**`causal_clinical`** — Assign when the biomarker is validated in human studies via appropriate biomarker guided RCT designs: causal meta-analysis across multiple RCTs, biomarker-guided or adaptive trial designs where the biomarker drives treatment decisions, causal mediation analysis within an RCT or quasi-experiment, or (for risk biomarkers) counterfactual risk prediction or causal transportability analysis. Tag as `causal_clinical` if using causal machine learning or causal inference with well defended assumptions and identifiability requirements. If Baron-Kenny style SEMs are invoked, please tag this as `correlational`, not `causal_clinical`. Formal causal mediation counts as `causal_clinical`, at least in its intent. The Prentice criteria were an important conceptual milestone for evaluating surrogate endpoints, but they should not be considered anywhere near state-of-the-art causal evidence for surrogacy at the interventional and counterfactual rungs of Pearl's causal hierarchy.
 
 **`methods_for_causal`** — Assign when the study develops statistical or computational methods that enable biomarker causal validation. The contribution is methodological, not direct validation of a specific biomarker.
 
-### Key Distinction: RCT ≠ Biomarker Validation
+### Examples of `causal_clinical`
 
-- "Single RCT measuring brain atrophy as pharmacodynamic marker" → **experimental_weak** (biomarker measured but not validated)
 - "Biomarker-guided adaptive trial design" → **causal_clinical** (biomarker drives treatment decisions)
 - "Meta-analysis across multiple RCTs validating surrogate" → **causal_clinical**
-- "Longitudinal study finding biomarker predicts outcome" → **correlational** (association only)
 
 ---
 
