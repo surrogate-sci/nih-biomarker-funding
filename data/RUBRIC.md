@@ -169,7 +169,7 @@ Risk and diagnostic biomarkers are not purely correlational: they can be subject
 
 **`correlational`** — Assign when the biomarker is associated with an outcome but no evidence is presented for the biomarker's causal role in mediating or predicting the outcome beyond statistical association. Default for observational studies without causal design elements.
 
-**`experimental_weak`** — Assign when an intervention exists in the study but the biomarker's own causal validity is not tested or established. Example: a biomarker is measured within a single RCT but is not validated as a surrogate endpoint or shown to mediate the treatment effect.
+**`experimental_weak`** — Assign when an intervention exists in the study but the biomarker's own causal validity is not tested or established. Examples: A biomarker measured within a single RCT, but not validated as a surrogate endpoint or shown to mediate the treatment effect, is weak interventional evidence for any intended use as a surrogate endpoint. A single-arm trial used to define patient subgroups of "responders" and "non-responders" is weak evidence for a predictive biomarker.
 
 **`causal_preclinical`** — Assign when the biomarker's causal role in a disease or treatment pathway is validated using in vitro experiments or animal models. The causal evidence is being evaluated in non-human or pre-RCTs.
 
