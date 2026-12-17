@@ -177,13 +177,6 @@ Risk and diagnostic biomarkers are not purely correlational: they can be subject
 
 **`methods_for_causal`** — Assign when the study develops statistical or computational methods that enable biomarker causal validation. The contribution is methodological, not direct validation of a specific biomarker.
 
-### Key Distinction: RCT ≠ Biomarker Validation
-
-- "Single RCT measuring brain atrophy as pharmacodynamic marker" → **experimental_weak** (biomarker measured but not validated)
-- "Biomarker-guided adaptive trial design" → **causal_clinical** (biomarker drives treatment decisions)
-- "Meta-analysis across multiple RCTs validating surrogate" → **causal_clinical**
-- "Longitudinal study finding biomarker predicts outcome" → **correlational** (association only)
-
 ---
 
 ## Mapping Common Terms to Codes
