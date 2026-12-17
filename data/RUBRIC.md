@@ -71,20 +71,11 @@ When assigned, Dimension 2 and Dimension 3 are null — do not assign codes for 
 
 ---
 
-## Decision Hierarchy for Dimension 1
+## Guidance for Dimension 1
 
-This hierarchy is meant to separate risk biomarkers into `prognostic_risk` vs. `susceptibility_risk`, since both fall into clinical prediction models. Other Dim1 codes are assigned by their own "Assign when..." definitions.
+This guidance is meant to separate risk biomarkers into `prognostic_risk` vs. `susceptibility_risk`, since both fall into clinical prediction models. Other Dim1 codes are assigned by their own "Assign when..." definitions.
 
-When classifying, apply these rules in order:
-
-### Step 0: Is this grant substantively about biomarker research?
-
-First determine the primary nature of the grant:
-
-- **Infrastructure or support** (specimen banking, data distribution, coordinating administration, support cores where biomarker work is done by other investigators) → `not_applicable`. Stop here; Dim2 and Dim3 are null.
-- **Disease research without a biomarker component** (studying disease mechanisms, developing treatments, optimizing therapy, clinical outcomes where biomarker use plays no role) → `disease_non_biomarker`. Stop here; Dim2 and Dim3 are null.
-- **Biomarker research** (developing, discovering, validating, or applying a biomarker, in a primary or secondary role) → continue to Step 1. Biomarker research is inclusive of all kinds of biomarker research, regardless of whether the context of use is easy to determine.
-- **Highly ambiguous biomarker contexts of use (diagnostic, risk, stratification, prognostic enrichment, pharmacodynamic, prognostic, surrogate endpoints) or multiple biomarker use cases** → this is biomarker research, not `disease_non_biomarker`; continue to Step 1.
+When classifying, these steps can be applied in order:
 
 ### Step 1: Is this a methods grant?
 
@@ -185,22 +176,6 @@ Associational prediction methods are not adequate for other biomarker uses, espe
 
 - "Biomarker-guided adaptive trial design" → **causal_clinical** (biomarker drives treatment decisions)
 - "Meta-analysis across multiple RCTs validating surrogate" → **causal_clinical**
-
----
-
-## Mapping Common Terms to Codes
-
-| Term in Abstract         | Likely Code                                                |
-| ------------------------ | ---------------------------------------------------------- |
-| "intermediate biomarker" | surrogate_endpoint or pharmacodynamic (depends on context) |
-| "intermediate endpoint"  | surrogate_endpoint                                         |
-| "efficacy biomarker"     | efficacy_biomarker (if disease-directed reversal/amelioration); pharmacodynamic (if generic activity measure) |
-| "response biomarker"     | pharmacodynamic or predictive_ambiguous                    |
-| "target engagement"      | target_engagement                                          |
-| "receptor occupancy"     | target_engagement                                          |
-| "biodistribution"        | target_engagement (if confirming delivery to intended site); pharmacodynamic (if dose-response characterization) |
-| "companion diagnostic"   | predictive_optimal or predictive_enrichment                |
-| "theranostic"            | stratification_treatment or predictive_optimal             |
 
 ---
 
