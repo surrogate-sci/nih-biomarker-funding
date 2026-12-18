@@ -112,7 +112,6 @@ def spending_figure(y: pd.DataFrame) -> dict:
     import matplotlib.pyplot as plt
 
     series = [
-        ("llm_upper_flat", "Biomarker + disease research\n(LLM grading, upper)", "#5E9CA3"),
         ("llm_biomarker_flat", "Biomarker research\n(LLM grading)", BRAND_TEAL),
         ("core_keyword", "Biomarker research\n(explicit keywords, lower)", "#C8640A"),
     ]
@@ -123,7 +122,6 @@ def spending_figure(y: pd.DataFrame) -> dict:
         ax.plot(cum.index, v, color=color, linewidth=2.6)
         ax.text(cum.index[-1] + 0.4, v.iloc[-1], f"{name}\n${v.iloc[-1]:.0f}B",
                 va="center", ha="left", fontsize=11, color=br.INK)
-    ax.fill_between(cum.index, cum["core_keyword"], cum["llm_upper_flat"], color="#E9E3D3", zorder=0)
     ax.set_xlim(cum.index.min() - 0.3, cum.index.max() + 0.3)
     ax.set_ylim(0, None)
     ax.yaxis.set_major_formatter(lambda v, _: f"${v:.0f}B")
@@ -147,12 +145,10 @@ def spending_figure(y: pd.DataFrame) -> dict:
         "file": "S0_spending_by_year.png",
         "title": title,
         "subtitle": (
-            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, all NIH institutes. Lower bound: grants "
-            f"matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: ${tot['llm_biomarker_flat']}B; "
-            f"with disease research without a biomarker component added: ${tot['llm_upper_flat']}B. The graded lines apply one "
-            f"share of graded dollars to every year's spending on the screened grants: {sb:.0%} and {su:.0%}, the mean of "
-            f"Luna's 20% sample of all institutes ({y['share_luna'].iloc[0]:.0%}, {y['share_upper_luna'].iloc[0]:.0%}) and "
-            f"Astra's 12-institute pilot ({y['share_astra'].iloc[0]:.0%}, {y['share_upper_astra'].iloc[0]:.0%}), unweighted."
+            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, 13 NIH institutes (the 12 pilot institutes and NIEHS). Lower bound: grants "
+            f"matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: ${tot['llm_biomarker_flat']}B, "
+            f"applying {sb:.0%} of every year's spending on the screened grants, the mean of Luna's 20% sample of 13 "
+            f"institutes ({y['share_luna'].iloc[0]:.0%}) and Astra's 12-institute pilot ({y['share_astra'].iloc[0]:.0%}), unweighted."
         ),
         "n": int(len(y)),
         "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
@@ -181,7 +177,7 @@ def use_by_institute_bars(
     uses = [u for u in pooled.sort_values(ascending=False).index if pooled[u] >= min_share]
     left_out = [u for u in pooled.sort_values(ascending=False).index if pooled[u] < min_share]
     ypos = [0, *[k + 1.6 for k in range(1, len(insts) + 1)]]
-    names = ["All institutes", *[inst_labels[c] for c in insts]]
+    names = [br.POOLED, *[inst_labels[c] for c in insts]]
     xmax = max(by.loc[uses].max().max(), pooled[uses].max())
     fig, axes = plt.subplots(1, len(uses), figsize=(16, 6.2), sharey=True, sharex=True)
     for ax, use in zip(axes, uses):
@@ -216,8 +212,8 @@ def use_by_institute_bars(
         "file": "6_intended_use_by_institute.png",
         "title": title,
         "subtitle": (
-            "Share of each institute's biomarker-research grants with each intended use, for the 12 largest "
-            "institutes; the top bar is all institutes, the darker bar the highest institute. "
+            "Share of each institute's biomarker-research grants with each intended use, for each "
+            "institute; the top bar is all of them together, the darker bar the highest institute. "
             f"Uses under {min_share:.0%} overall are not drawn: {', '.join(left_out)}."
         ),
         "n": int(P["unit"].nunique()),
@@ -253,8 +249,8 @@ def unit_words(text: str) -> str:
         ("grant-period", "grant"),
         ("Grant-periods", "Grants"),
         ("graded award-years", "graded grants with a cost"),
-        ("All 12 institutes", "All institutes"),
-        ("12 NIH institutes", "all NIH institutes"),
+        ("All 12 institutes", "All 13 institutes"),
+        ("12 NIH institutes", "13 NIH institutes"),
         (" (per-institute n in the subtitle)", ""),
         (" (row n in the figure)", ""),
     ):
@@ -602,7 +598,7 @@ def main(run: str) -> None:
     pal = brand_colors(pal)
     ramp = BRAND_RAMP
     if unit_design:  # one grade per sampled grant, all institutes, current rubric
-        br.POOLED = "All institutes"
+        br.POOLED = "All 13 institutes"
         T = ut.build_tables(root, run, sc)
     else:
         order[1] = [c for c in order[1] if c not in NEW_CODES]
@@ -616,6 +612,9 @@ def main(run: str) -> None:
     }
     if True:  # abbreviation only, e.g. "NCI", not "NCI (Cancer)"
         inst_labels = {k: v.split(" (")[0] for k, v in inst_labels.items()}
+    if unit_design and "ES" in set(G["institute"]):  # set B adds NIEHS (no chart name)
+        inst_labels["ES"] = "NIEHS"
+        inst = [*inst, "ES"]
     cat = {c: pal[c] for c in ("Clinical", "Research")}
     figs = {
         f["id"]: f
@@ -632,7 +631,7 @@ def main(run: str) -> None:
     if unit_design:
         unit = (
             "Unit: a grant, or a sub-project of a multi-component grant, graded once on its most "
-            f"recent usable abstract. Weighted estimates from a stratified 20% sample of grants, all NIH institutes, {span}."
+            f"recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), {span}."
         )
     step0_colors = {
         br.BIOMARKER: ramp[-2],
@@ -755,7 +754,7 @@ def main(run: str) -> None:
         "",
         "",
         pal["core"],
-        panel_labels={br.POOLED: "All institutes" if unit_design else f"All {k} institutes"},
+        panel_labels={br.POOLED: br.POOLED if unit_design else f"All {k} institutes"},
         columns=1,
         panel_width=420,
     )
@@ -855,7 +854,7 @@ def main(run: str) -> None:
         )
 
     # keyword figures live with analysis/biomarker-screening (appendix), not here
-    scope = "all institutes" if unit_design else f"{k} institutes"
+    scope = "13 institutes" if unit_design else f"{k} institutes"
     out.extend(summary_figures(P, order, sc, pal, scope))
     out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
     out.append(use_by_institute_bars(P, inst_labels, unit_name="grants" if unit_design else "grant-periods"))

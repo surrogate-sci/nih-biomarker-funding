@@ -38,6 +38,10 @@ import pandas as pd
 from scripts import biomarker_report as br
 from scripts import grading_report as gr
 
+# The 12 pilot institutes plus NIEHS; smaller institutes have too few sampled
+# grants per cell and are left out of set B.
+INSTITUTES = ["CA", "HL", "AG", "AI", "NS", "MH", "DK", "HD", "GM", "DA", "EB", "AR", "ES"]
+
 CORPUS = "data/nih_biomarker_corpus_2004-2024.csv"
 INFRASTRUCTURE = "infrastructure"
 
@@ -104,12 +108,13 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     units = corpus[corpus["SCREEN_ABSTRACT"].astype(str).str.lower() == "true"].copy()
     units["ic"] = units["ADMINISTERING_IC"].astype(str).str.strip()
     units["fy"] = units["FY"].astype(int)
+    units = units[units["ic"].isin(INSTITUTES)]
     pools = units.groupby(["ic", "fy"]).size().rename("pool").reset_index()
 
     queue = pd.DataFrame(json.loads(x) for x in (root / spec["queue"]).open())
     queue = queue.rename(columns={"application_id": "app_id"}).astype({"app_id": str})
     u = units.assign(app_id=units["APPLICATION_ID"].astype(str))
-    g = queue[["app_id"]].merge(u, on="app_id", how="left", validate="1:1")
+    g = queue[["app_id"]].merge(u, on="app_id", how="inner", validate="1:1")
     n_h = g.groupby(["ic", "fy"]).size().rename("n_h").reset_index()
     g = g.merge(pools, on=["ic", "fy"]).merge(n_h, on=["ic", "fy"])
 
@@ -174,12 +179,13 @@ def spending_by_year(root: Path, records: pd.DataFrame) -> pd.DataFrame:
         usecols=[
             "APPLICATION_ID", "FY", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
             "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
-            "SCREEN_UNIT_ID", "EXPLICIT_BIOMARKER", "SCREEN_ABSTRACT",
+            "SCREEN_UNIT_ID", "EXPLICIT_BIOMARKER", "SCREEN_ABSTRACT", "ADMINISTERING_IC",
         ],
         low_memory=False,
     )
     c["cost"] = record_costs(c).to_numpy()
-    screened = c.loc[c["SCREEN_ABSTRACT"].astype(str).str.lower() == "true", "SCREEN_UNIT_ID"]
+    scr = c[c["SCREEN_ABSTRACT"].astype(str).str.lower() == "true"]
+    screened = scr.loc[scr["ADMINISTERING_IC"].astype(str).str.strip().isin(INSTITUTES), "SCREEN_UNIT_ID"]
     pool = c[c["SCREEN_UNIT_ID"].isin(set(screened))]  # units with a usable abstract
     core = pool["EXPLICIT_BIOMARKER"].astype(str).str.lower() == "true"
     bio = records[records["past_step0"]].set_index("unit_id")["weight"]
