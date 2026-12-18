@@ -44,6 +44,11 @@ INFRASTRUCTURE = "infrastructure"
 
 def unit_dollars(corpus: pd.DataFrame) -> pd.Series:
     """Nominal dollars per ``SCREEN_UNIT_ID`` (rule in the module docstring)."""
+    return record_costs(corpus).groupby(corpus["SCREEN_UNIT_ID"].to_numpy()).sum()
+
+
+def record_costs(corpus: pd.DataFrame) -> pd.Series:
+    """Nominal dollars per corpus record, so that no dollar is counted twice."""
     c = corpus.copy()
     c["app"] = c["APPLICATION_ID"].astype(str)
     sub = c["IS_SUBPROJECT"].astype(str).str.lower() == "true"
@@ -54,8 +59,7 @@ def unit_dollars(corpus: pd.DataFrame) -> pd.Series:
     cost = pd.to_numeric(c["TOTAL_COST"], errors="coerce").fillna(0)
     shed = sub_cost[sub & own & parent_in].groupby(parent[sub & own & parent_in]).sum()
     cost = (cost - c["app"].map(shed).fillna(0)).clip(lower=0)
-    cost = cost.where(~sub, np.where(own | ~parent_in, sub_cost, 0.0))
-    return cost.groupby(c["SCREEN_UNIT_ID"]).sum()
+    return cost.where(~sub, np.where(own | ~parent_in, sub_cost, 0.0))
 
 
 def screen_labels(root: Path, spec: dict) -> pd.Series:
@@ -155,3 +159,37 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
             dollars=units["SCREEN_UNIT_ID"].map(dollars).fillna(0.0),
         ),
     }
+
+
+def spending_by_year(root: Path, records: pd.DataFrame) -> pd.DataFrame:
+    """Nominal dollars per fiscal year: the keyword-matched pool, its core-term
+    records, and the weighted estimate for grants graded as biomarker research.
+
+    records: ``build_tables(...)["records"]``. The pool is every corpus record
+    of a unit with a usable abstract; the estimate gives each sampled unit's
+    weight to all of its records' costs, under its one grade (issue #77).
+    """
+    c = pd.read_csv(
+        Path(root) / CORPUS,
+        usecols=[
+            "APPLICATION_ID", "FY", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
+            "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
+            "SCREEN_UNIT_ID", "EXPLICIT_BIOMARKER", "SCREEN_ABSTRACT",
+        ],
+        low_memory=False,
+    )
+    c["cost"] = record_costs(c).to_numpy()
+    screened = c.loc[c["SCREEN_ABSTRACT"].astype(str).str.lower() == "true", "SCREEN_UNIT_ID"]
+    pool = c[c["SCREEN_UNIT_ID"].isin(set(screened))]  # units with a usable abstract
+    core = pool["EXPLICIT_BIOMARKER"].astype(str).str.lower() == "true"
+    bio = records[records["past_step0"]].set_index("unit_id")["weight"]
+    est = pool[pool["SCREEN_UNIT_ID"].isin(bio.index)]
+    est_usd = est["cost"] * est["SCREEN_UNIT_ID"].map(bio)
+    return pd.DataFrame(
+        {
+            "all_keyword": pool.groupby("FY")["cost"].sum(),
+            "core_keyword": pool[core].groupby("FY")["cost"].sum(),
+            "llm_biomarker": est_usd.groupby(est["FY"]).sum(),
+        }
+    ).fillna(0.0).rename_axis("FY").reset_index()
+
