@@ -112,9 +112,9 @@ def spending_figure(y: pd.DataFrame) -> dict:
     import matplotlib.pyplot as plt
 
     series = [
-        ("llm_upper_flat", "Biomarker research + disease research\nwithout a biomarker component (upper)", "#5E9CA3"),
-        ("llm_biomarker_flat", "Graded as biomarker research", BRAND_TEAL),
-        ("core_keyword", "Matching a core biomarker term (lower)", "#C8640A"),
+        ("llm_upper_flat", "Biomarker + disease research\n(LLM grading, upper)", "#5E9CA3"),
+        ("llm_biomarker_flat", "Biomarker research\n(LLM grading)", BRAND_TEAL),
+        ("core_keyword", "Biomarker research\n(explicit keywords, lower)", "#C8640A"),
     ]
     cum = y.set_index("FY")[[c for c, _, _ in series]].cumsum() / 1e9
     fig, ax = plt.subplots(figsize=(10, 6.2))
@@ -135,7 +135,7 @@ def spending_figure(y: pd.DataFrame) -> dict:
         ax.spines[side].set_visible(False)
     ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
     title = "Cumulative NIH spending on biomarker research since 2004"
-    ax.set_title(title, loc="left", fontsize=17, fontweight="bold", color=br.INK, pad=14)
+    ax.set_title(title, loc="left", fontsize=13, fontweight="bold", color=br.INK, pad=12)
     fig.subplots_adjust(left=0.08, right=0.62, top=0.9, bottom=0.08)
     fig.savefig(OUT / "S0_spending_by_year.png", dpi=240)
     plt.close(fig)
@@ -204,7 +204,7 @@ def use_by_institute_bars(
     axes[0].get_yticklabels()[0].set_fontweight("bold")
     axes[0].invert_yaxis()
     title = "What biomarker research grants are for, by institute"
-    fig.suptitle(title, x=0.01, ha="left", fontsize=18, fontweight="bold", color=br.INK)
+    fig.suptitle(title, x=0.01, ha="left", fontsize=14, fontweight="bold", color=br.INK)
     fig.tight_layout(rect=(0, 0, 1, 0.93), w_pad=0.6)
     fig.savefig(OUT / "6_intended_use_by_institute.png", dpi=220)
     plt.close(fig)
@@ -265,6 +265,7 @@ def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
     t = chart.title
     t.text = br._wrap(title, int(width_chars * 0.66))
     t.subtitle = br._wrap(subtitle, width_chars)
+    t.fontSize = 14  # modest headline; detail lives in the caption
     chart.title = t
     return chart
 
@@ -342,7 +343,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 inst
             "\n".join(br._wrap(title, 48)),
             ha="left",
             va="top",
-            fontsize=17,
+            fontsize=13,
             linespacing=1.15,
             weight="bold",
             color=ink,
