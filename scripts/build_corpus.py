@@ -911,13 +911,33 @@ def cmd_build(root: Path, abs_dir: Path) -> int:
     return 0
 
 
+def set_last_fy(fy: int) -> None:
+    """Point the module at data/nih_biomarker_{unified,corpus}_2004-<fy>.csv.
+    Outputs for a year other than 2024 go to data/derived/full-corpus-<fy>/ and
+    the recovery files get a -<fy> stem, so existing files are never replaced."""
+    global YEARS, UNIFIED, CORPUS, OUT_DIR, RECOVERY_STEM
+    YEARS = range(2004, fy + 1)
+    UNIFIED = f"data/nih_biomarker_unified_2004-{fy}.csv"
+    CORPUS = f"data/nih_biomarker_corpus_2004-{fy}.csv"
+    if fy != 2024:
+        OUT_DIR = f"data/derived/full-corpus-{fy}"
+        RECOVERY_STEM = f"corpus_13IC_{fy}"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=["inventory", "recover", "build"])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     ap.add_argument("--abs-dir", type=Path, default=Path.home() / "Downloads")
     ap.add_argument("--batch-size", type=int, default=500, help="IDs per API request")
+    ap.add_argument(
+        "--last-fy", type=int, default=2024,
+        help="last fiscal year; reads data/nih_biomarker_unified_2004-<FY>.csv and writes "
+        "data/nih_biomarker_corpus_2004-<FY>.csv (outputs under data/derived/full-corpus-<FY>/ "
+        "when not 2024, so the 2004-2024 corpus is never overwritten)",
+    )
     a = ap.parse_args(argv)
+    set_last_fy(a.last_fy)
     if a.command == "inventory":
         cmd_inventory(a.root, a.abs_dir)
     elif a.command == "recover":
