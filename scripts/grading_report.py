@@ -664,6 +664,43 @@ RUNS = {
         date="2026-12-08",
         logs=["logs/2026-12-08_niehs-7581_codex-astra/results.jsonl"],
     ),
+    # 20% stratified sample of screening units, all institutes; one grade per
+    # unit (design: scripts/unit_sample_tables.py; issue #77)
+    "luna_20pct": dict(
+        model="GPT-6 Luna",
+        transport="Inspect, pi CLI (ChatGPT sign-in)",
+        sample="screen_20pct",
+        design="unit_sample",
+        date="2026-12-17",
+        queue="logs/2026-12-16_step0-screen-20pct-stratified_pi-luna/queue.jsonl",
+        screen_logs=[
+            "logs/2026-12-16_step0-screen-20pct-stratified_pi-luna/results.jsonl",
+            "logs/2026-12-17_step0-screen-20pct-remaining-563_pi-luna-inspect/"
+            "2026-12-17T18-22-22-00-00_step0-screen_ANezpWwQuaKV7Yqg6sXLJX.eval",
+        ],
+        logs=[
+            "logs/2026-12-17_full-rubric-20pct-batch1-2000_pi-luna-inspect/"
+            "2026-12-17T19-01-55-00-00_biomarker-grading_45hYk9t3dwJN627yw9Wx9R.eval",
+            "logs/2026-12-17_full-rubric-20pct-batch2-3000_pi-luna-inspect/"
+            "2026-12-17T20-35-21-00-00_biomarker-grading_SxDKJU2nhWrKKQC8ASFgnu.eval",
+            "logs/2026-12-17_full-rubric-20pct-batch3-3000_pi-luna-inspect/"
+            "2026-12-17T22-55-51-00-00_biomarker-grading_Zfba5qWohEMxYneTs9KLW6.eval",
+            "logs/2026-12-17_full-rubric-20pct-batch4-3000_pi-luna-inspect/"
+            "2026-12-18T01-33-12-00-00_biomarker-grading_HASxWWmBVdtLkBncHBvd47.eval",
+            "logs/2026-12-18_full-rubric-20pct-batch5-2400_pi-luna-inspect/"
+            "2026-12-18T03-56-48-00-00_biomarker-grading_hGBJoyFFFbJZ7PGw7hgZZW.eval",
+            "logs/2026-12-18_full-rubric-20pct-batch6-2332_pi-luna-inspect/"
+            "2026-12-18T05-56-43-00-00_biomarker-grading_bEodWMSiHHwArimJ4p6ieS.eval",
+        ],
+        retry_logs=[
+            "logs/2026-12-17_full-rubric-20pct-batch2-truncated-3_pi-luna-inspect_retry/"
+            "2026-12-17T22-55-25-00-00_biomarker-grading_injt7eb9W2TBZFaPEdvNrP.eval",
+            "logs/2026-12-17_full-rubric-20pct-batch3-invalid-2_pi-luna-inspect_retry/"
+            "2026-12-18T01-32-46-00-00_biomarker-grading_7PC9JSQoqU5EYSB5xBZSbw.eval",
+            "logs/2026-12-18_full-rubric-20pct-batch4to6-invalid-retry_pi-luna-inspect_retry/"
+            "2026-12-18T07-49-57-00-00_biomarker-grading_ZMi8Ax53DVEnNBsuC5av5f.eval",
+        ],
+    ),
     "astra_nci100_pi": dict(
         model="GPT-6 Astra",
         transport="Pi CLI (results.jsonl)",
@@ -709,7 +746,16 @@ def load_runs(
             path = root / p
             label = r.get("cache_labels", {}).get(i, f"{key}__{i}")
             got = load_grades({label: path}, cache_dir)
-            rows = got if i == 0 else merge_retry(rows, got)
+            # unit_sample runs list batches of distinct grants, not retries
+            if i == 0:
+                rows = got
+            elif r.get("design") == "unit_sample":
+                rows = rows + got
+            else:
+                rows = merge_retry(rows, got)
+        for j, p in enumerate(r.get("retry_logs", [])):
+            label = f"{key}__retry{j}"
+            rows = merge_retry(rows, load_grades({label: root / p}, cache_dir))
         f = pd.DataFrame(rows).astype(str).replace({"nan": "", "None": ""})
         f["run"] = key
         frames.append(f)

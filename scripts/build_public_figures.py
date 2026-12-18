@@ -40,12 +40,30 @@ sys.path.insert(0, str(REPO))
 
 from scripts import biomarker_report as br  # noqa: E402
 from scripts import grading_report as gr  # noqa: E402
+from scripts import unit_sample_tables as ut  # noqa: E402
 
 OUT = REPO / "analysis" / "public-page"
 # Dimension 1 codes added to RUBRIC.md after the December 4 pilot was graded.
 NEW_CODES = {"biomarker_undecided"}
 # Public name of Dimension 3 (Manjari, 2026-12-16); its level names are unchanged.
 D3_NAME = "biomarker alignment of research design"
+# unit_sample runs (one grade per grant): figures repeated by S1 / S2
+DUPLICATES = {"1_intended_use", "3_intended_use_by_evidence"}
+
+
+def unit_words(text: str) -> str:
+    """Grant-period wording -> grant wording, for runs graded once per grant."""
+    text = text.replace(
+        " A grant-period whose records carry different outcomes is split equally between them.", ""
+    )
+    for a, b in (
+        ("grant-periods", "grants"),
+        ("grant-period", "grant"),
+        ("Grant-periods", "Grants"),
+        ("graded award-years", "graded grants with a cost"),
+    ):
+        text = text.replace(a, b)
+    return text
 
 
 def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
@@ -98,10 +116,10 @@ PLAIN_ALIGNMENT = {
     "causal_clinical": "Causal evidence in patients",
     "methods_for_causal": "Methods for causal validation",
 }
-SOURCE = "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024"
+SOURCE = "Estimates from a graded sample of NIH grants, {scope}, FY2004–2024"
 
 
-def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
+def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 institutes") -> list[dict]:
     """S1 (intended use) and S2 (use x biomarker alignment) for lay readers.
 
     P: biomarker-research grant-periods (``grant_period_rows``). Shares come
@@ -134,7 +152,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             weight="bold",
             color=ink,
         )
-        fig.text(0.015, 0.015, SOURCE, ha="left", va="bottom", fontsize=11, color=soft)
+        fig.text(0.015, 0.015, SOURCE.format(scope=scope), ha="left", va="bottom", fontsize=11, color=soft)
 
     def axes_style(ax):
         ax.grid(False)
@@ -170,6 +188,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             "What NIH biomarker research grants are for: share by intended use",
             s1[["use", "share", "n", "n_denom"]],
             P,
+            scope=scope,
         )
     )
 
@@ -237,12 +256,15 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             title2,
             d[["use", "level", "dim3_code", "share", "n", "n_denom"]],
             P,
+            scope=scope,
         )
     )
     return out
 
 
-def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) -> dict:
+def _summary_entry(
+    fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame, scope: str = "12 institutes"
+) -> dict:
     d = data.copy()
     d.insert(0, "figure", fid)
     n = int(P["unit"].nunique())
@@ -250,7 +272,7 @@ def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) ->
         "figure": fid,
         "file": f"{fid}.png",
         "title": title,
-        "subtitle": SOURCE,
+        "subtitle": SOURCE.format(scope=scope),
         "n": n,
         "n_text": f"{n:,} biomarker-research grant-periods",
         "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn",
@@ -373,8 +395,13 @@ def main(run: str) -> None:
     ramp = sc.charts.SEQUENTIAL_BLUE
 
     order = br.rubric_order()
-    order[1] = [c for c in order[1] if c not in NEW_CODES]
-    T = br.build_tables(root, run, sc)
+    unit_design = gr.RUNS[run].get("design") == "unit_sample"
+    if unit_design:  # one grade per sampled grant, all institutes, current rubric
+        br.POOLED = "All institutes"
+        T = ut.build_tables(root, run, sc)
+    else:
+        order[1] = [c for c in order[1] if c not in NEW_CODES]
+        T = br.build_tables(root, run, sc)
     R, G = T["records"], T["grant_periods"]
     P = G[G["past_step0"]]
     inst = [i for i in pal["institutes"] if i in set(G["institute"])]
@@ -395,6 +422,11 @@ def main(run: str) -> None:
         f"A grant-period is a grant (or a sub-project of a multi-component grant) in one "
         f"{br.BIN_YEARS}-fiscal-year period. Weighted estimates from a graded sample, {k} NIH institutes, {span}."
     )
+    if unit_design:
+        unit = (
+            "Unit: a grant, or a sub-project of a multi-component grant, graded once on its most "
+            f"recent usable abstract. Weighted estimates from a stratified 20% sample of grants, all NIH institutes, {span}."
+        )
     step0_colors = {
         br.BIOMARKER: ramp[-2],
         "disease_non_biomarker": ramp[2],
@@ -407,6 +439,8 @@ def main(run: str) -> None:
     out: list[dict] = []
 
     def save(fid, chart, title, subtitle, n, n_text, source, width_chars=110):
+        if unit_design:
+            title, subtitle, n_text = (unit_words(x) for x in (title, subtitle, n_text))
         chart = retitle(chart, title, subtitle, width_chars)
         br.chart_png(chart, OUT / f"{fid}.png")
         data = drawn(chart)
@@ -607,8 +641,17 @@ def main(run: str) -> None:
             f"report figure {rid}, retitled",
         )
 
-    out.extend(keyword_figures(root, sc, pal))
-    out.extend(summary_figures(P, order, sc, pal))
+    if not unit_design:
+        out.extend(keyword_figures(root, sc, pal))
+    scope = "all institutes" if unit_design else f"{k} institutes"
+    out.extend(summary_figures(P, order, sc, pal, scope))
+    if unit_design:
+        for o in out:
+            o["n_text"] = unit_words(o["n_text"])
+    if unit_design:  # 1 and 3 repeat S1 and S2
+        for o in [o for o in out if o["figure"] in DUPLICATES]:
+            (OUT / o["file"]).unlink(missing_ok=True)
+        out = [o for o in out if o["figure"] not in DUPLICATES]
 
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)
     keepcols = [
@@ -661,5 +704,8 @@ def main(run: str) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", default="astra_pilot", help="key in grading_report.RUNS")
+    ap.add_argument("--out", type=Path, default=OUT, help="output folder")
+    a = ap.parse_args()
+    OUT = a.out.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
-    main(ap.parse_args().run)
+    main(a.run)
