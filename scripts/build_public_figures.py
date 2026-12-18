@@ -153,7 +153,9 @@ def spending_figure(y: pd.DataFrame) -> dict:
     }
 
 
-def use_by_institute_bars(P: pd.DataFrame, inst_labels: dict, min_share: float = 0.05) -> dict:
+def use_by_institute_bars(
+    P: pd.DataFrame, inst_labels: dict, min_share: float = 0.05, unit_name: str = "grants"
+) -> dict:
     """Figure 6 for unit_sample runs: one strip of columns, one per intended use
     (uses with at least ``min_share`` overall, most common first); rows are all
     institutes then the 12 largest, named once on the left. One hue; the highest
@@ -210,10 +212,17 @@ def use_by_institute_bars(P: pd.DataFrame, inst_labels: dict, min_share: float =
             f"Uses under {min_share:.0%} overall are not drawn: {', '.join(left_out)}."
         ),
         "n": int(P["unit"].nunique()),
-        "n_text": f"{P['unit'].nunique():,} biomarker-research grants",
+        "n_text": f"{P['unit'].nunique():,} biomarker-research {unit_name}",
         "source": "use_by_institute_bars (weighted shares)",
         "data": data,
     }
+
+
+def no_pool(text: str) -> str:
+    """Drop the screened pool's total and 'keyword-matched' wording: the pool came
+    from the expanded keyword terms, a retrieval step only, never cited."""
+    text = re.sub(r"(All (?:\d+ )?institutes), of \$[0-9.,]+B: ", r"\1: ", text)
+    return text.replace("keyword-matched grants", "screened grants")
 
 
 def unit_words(text: str) -> str:
@@ -315,7 +324,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 inst
     # Denominator: every biomarker-research grant-period, the undrawn family
     # included; shares are not renormalised after it is dropped.
     s1 = br.share_table(g, "use", [*PLAIN_USE.values(), NOT_DRAWN])
-    s1 = s1[s1["use"] != NOT_DRAWN].sort_values("share", ascending=False)
+    s1 = s1[(s1["use"] != NOT_DRAWN) & (s1["n"] > 0)].sort_values("share", ascending=False)
     rows = list(s1["use"])
     s1 = s1.reset_index(drop=True)
 
@@ -379,6 +388,8 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 inst
     colors = {**ALIGNMENT_COLORS, "methods_for_causal": pal["other"]}
     dark = {"causal_clinical"} | (BRAND_EVIDENCE_DARK if ALIGNMENT_COLORS["correlational"] == BRAND_EVIDENCE["correlational"] else set())
     n_row = s2.drop_duplicates("use").set_index("use")["n_denom"]
+    rows = [u for u in rows if n_row.get(u, 0) > 0]  # e.g. a code the run's rubric lacked
+    s2 = s2[s2["use"].isin(rows)]
     labels = [
         f"{u} ({n_row[u]} grants)" if n_row[u] < br.MIN_DENOM else u for u in rows
     ]
@@ -575,11 +586,13 @@ def main(run: str) -> None:
 
     order = br.rubric_order()
     unit_design = gr.RUNS[run].get("design") == "unit_sample"
+    # Presentation is the same for every run: brand palette, plain names for the
+    # rubric's families, institute abbreviations, title-only images.
+    plain_family_labels()
+    pal = brand_colors(pal)
+    ramp = BRAND_RAMP
     if unit_design:  # one grade per sampled grant, all institutes, current rubric
         br.POOLED = "All institutes"
-        plain_family_labels()
-        pal = brand_colors(pal)
-        ramp = BRAND_RAMP
         T = ut.build_tables(root, run, sc)
     else:
         order[1] = [c for c in order[1] if c not in NEW_CODES]
@@ -591,7 +604,7 @@ def main(run: str) -> None:
         sc.charts.IC_CODE_TO_NAME[c]: sc.charts.IC_LABELS[c]
         for c in sc.charts.PILOT_ICS
     }
-    if unit_design:  # abbreviation only, e.g. "NCI", not "NCI (Cancer)"
+    if True:  # abbreviation only, e.g. "NCI", not "NCI (Cancer)"
         inst_labels = {k: v.split(" (")[0] for k, v in inst_labels.items()}
     cat = {c: pal[c] for c in ("Clinical", "Research")}
     figs = {
@@ -625,10 +638,11 @@ def main(run: str) -> None:
     def save(fid, chart, title, subtitle, n, n_text, source, width_chars=110):
         if unit_design:
             title, subtitle, n_text = (unit_words(x) for x in (title, subtitle, n_text))
-            title = UNIT_TITLES.get(fid, title)
-        # unit_sample runs: title only on the image; the subtitle becomes the
-        # caption under the figure (figures.json "subtitle")
-        chart = retitle(chart, title, "" if unit_design else subtitle, width_chars)
+        title, subtitle = (no_pool(x) for x in (title, subtitle))
+        title = UNIT_TITLES.get(fid, title)
+        # title only on the image; the subtitle becomes the caption under the
+        # figure (figures.json "subtitle")
+        chart = retitle(chart, title, "", width_chars)
         br.chart_png(chart, OUT / f"{fid}.png")
         data = drawn(chart)
         if "usd" in data and not data["usd"].any():  # share figures: no dollars
@@ -828,17 +842,16 @@ def main(run: str) -> None:
             f"report figure {rid}, retitled",
         )
 
-    if not unit_design:
-        out.extend(keyword_figures(root, sc, pal))
+    # keyword figures live with analysis/biomarker-screening (appendix), not here
     scope = "all institutes" if unit_design else f"{k} institutes"
     out.extend(summary_figures(P, order, sc, pal, scope))
+    out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
+    out.append(use_by_institute_bars(P, inst_labels, unit_name="grants" if unit_design else "grant-periods"))
     if unit_design:
         out.insert(0, spending_figure(ut.spending_by_year(root, T["records"])))
-        out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
-        out.append(use_by_institute_bars(P, inst_labels))
         for o in out:
             o["n_text"] = unit_words(o["n_text"])
-    if unit_design:  # 1 and 3 repeat S1 and S2
+    if True:  # 1 and 3 repeat S1 and S2
         drop = DUPLICATES | OMIT_UNIT
         for o in [o for o in out if o["figure"] in drop]:
             (OUT / o["file"]).unlink(missing_ok=True)
