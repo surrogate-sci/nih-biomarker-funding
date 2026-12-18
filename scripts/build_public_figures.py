@@ -103,54 +103,61 @@ UNIT_TITLES = {
 
 
 def spending_figure(y: pd.DataFrame) -> dict:
-    """S0: nominal dollars per fiscal year, core biomarker terms vs graded as
-    biomarker research. The expanded-keyword pool is a retrieval set only and is
-    not drawn or cited (its total is never a spending claim)."""
+    """S0: cumulative nominal dollars, FY2004 on. Lower bound: grants matching a
+    core biomarker term. Graded: one overall share of sampled dollars graded as
+    biomarker research, applied to each year's spending on screened grants (no
+    per-year or per-institute weighting). Upper: the same with disease research
+    without a biomarker component added. The screened pool itself (a retrieval
+    set from the expanded keyword terms) is never drawn or cited."""
     import matplotlib.pyplot as plt
 
     series = [
-        ("core_keyword", "Grants matching a core biomarker term", "#C8640A"),
-        ("llm_biomarker_unweighted", "Grants graded as biomarker research (estimate)", BRAND_TEAL),
+        ("llm_upper_flat", "Biomarker research + disease research\nwithout a biomarker component (upper)", "#5E9CA3"),
+        ("llm_biomarker_flat", "Graded as biomarker research", BRAND_TEAL),
+        ("core_keyword", "Matching a core biomarker term (lower)", "#C8640A"),
     ]
+    cum = y.set_index("FY")[[c for c, _, _ in series]].cumsum() / 1e9
     fig, ax = plt.subplots(figsize=(10, 6.2))
     for col, name, color in series:
-        v = y[col] / 1e9
-        ax.plot(y["FY"], v, color=color, linewidth=2.4, marker="o", markersize=4.5)
-        ax.text(y["FY"].iloc[-1] + 0.3, v.iloc[-1], f"{name}\n${v.iloc[-1]:.1f}B in {y['FY'].iloc[-1]}",
+        v = cum[col]
+        ax.plot(cum.index, v, color=color, linewidth=2.6)
+        ax.text(cum.index[-1] + 0.4, v.iloc[-1], f"{name}\n${v.iloc[-1]:.0f}B",
                 va="center", ha="left", fontsize=11, color=br.INK)
-    ax.set_xlim(y["FY"].min() - 0.5, y["FY"].max() + 0.5)
+    ax.fill_between(cum.index, cum["core_keyword"], cum["llm_upper_flat"], color="#E9E3D3", zorder=0)
+    ax.set_xlim(cum.index.min() - 0.3, cum.index.max() + 0.3)
     ax.set_ylim(0, None)
     ax.yaxis.set_major_formatter(lambda v, _: f"${v:.0f}B")
     ax.yaxis.grid(True, color="#E4E1D8", linewidth=0.8)
     ax.xaxis.grid(False)
-    ax.set_xticks(range(int(y["FY"].min()), int(y["FY"].max()) + 1, 4))
+    ax.set_xticks(range(int(cum.index.min()), int(cum.index.max()) + 1, 4))
     ax.set_axisbelow(True)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
-    ax.set_title("NIH biomarker spending per fiscal year: keywords vs. grading",
-                 loc="left", fontsize=17, fontweight="bold", color=br.INK, pad=14)
-    fig.subplots_adjust(left=0.07, right=0.66, top=0.9, bottom=0.08)
+    title = "Cumulative NIH spending on biomarker research since 2004"
+    ax.set_title(title, loc="left", fontsize=17, fontweight="bold", color=br.INK, pad=14)
+    fig.subplots_adjust(left=0.08, right=0.62, top=0.9, bottom=0.08)
     fig.savefig(OUT / "S0_spending_by_year.png", dpi=240)
     plt.close(fig)
-    tot = (y[[c for c, _, _ in series]].sum() / 1e9).round(1)
+    tot = cum.iloc[-1].round(1)
+    sb, su = float(y["share_biomarker"].iloc[0]), float(y["share_upper"].iloc[0])
     data = y.drop(columns="all_keyword").assign(figure="S0_spending_by_year")
     return {
         "figure": "S0_spending_by_year",
         "file": "S0_spending_by_year.png",
-        "title": "NIH biomarker spending per fiscal year: keywords vs. grading",
+        "title": title,
         "subtitle": (
-            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, all NIH institutes, grants with a usable abstract. "
-            f"Totals: core biomarker term ${tot['core_keyword']}B, "
-            f"graded as biomarker research ${tot['llm_biomarker_unweighted']}B (each year, the share of the 20% sample's "
-            "dollars graded as biomarker research, applied to that year's spending on all screened grants; each grant "
-            "keeps its one grade in every year it was funded)."
+            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, all NIH institutes. Lower bound: grants "
+            f"matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: ${tot['llm_biomarker_flat']}B; "
+            f"with disease research without a biomarker component added: ${tot['llm_upper_flat']}B. The graded lines apply one "
+            f"share of the 20% sample's dollars ({sb:.0%} and {su:.0%}) to every year's spending on the screened grants."
         ),
         "n": int(len(y)),
-        "n_text": "every core-term grant (core line); 17,411 graded grants (estimate)",
+        "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
         "source": "unit_sample_tables.spending_by_year",
         "data": data,
     }
+
 
 
 def use_by_institute_bars(
@@ -691,6 +698,7 @@ def main(run: str) -> None:
     parts[0]["institute"] = br.POOLED
     t = pd.concat(parts, ignore_index=True)
     t["share"] = t["usd_share"].where(~t["small"])
+    t["n_denom"] = t.groupby("institute")["n"].transform("sum")  # graded grants with a cost
     total = float(C["weight"].mul(C["dollars"].fillna(0)).sum())
     n_rec = int((C["dollars"].fillna(0) > 0).sum())
     chart = br.stacked_bars(
@@ -702,6 +710,7 @@ def main(run: str) -> None:
         {br.BIOMARKER},
         "",
         "",
+        row_n=True,
     )
     save(
         "A2_screening_dollars",

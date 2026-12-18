@@ -2251,6 +2251,7 @@ def build_figures(
             {BIOMARKER},
             "Screening outcome of keyword-matched grant-periods, by institute",
             f"Outcome of the screening step (Step 0) for each institute's graded grant-periods. {base_c}",
+            row_n=True,
         ),
         f"Each bar is one institute's graded grant-periods and sums to 100%. {hover}",
     )

@@ -4,10 +4,10 @@
     {
       "figure": "S0_spending_by_year",
       "file": "S0_spending_by_year.png",
-      "title": "NIH biomarker spending per fiscal year: keywords vs. grading",
-      "subtitle": "Nominal dollars, FY2004–2024, all NIH institutes, grants with a usable abstract. Totals: core biomarker term $56.8B, graded as biomarker research $91.7B (each year, the share of the 20% sample's dollars graded as biomarker research, applied to that year's spending on all screened grants; each grant keeps its one grade in every year it was funded).",
+      "title": "Cumulative NIH spending on biomarker research since 2004",
+      "subtitle": "Nominal dollars, FY2004–2024, all NIH institutes. Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $91.7B; with disease research without a biomarker component added: $116.0B. The graded lines apply one share of the 20% sample's dollars (63% and 80%) to every year's spending on the screened grants.",
       "n": 21,
-      "n_text": "every core-term grant (core line); 17,411 graded grants (estimate)",
+      "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
       "source": "unit_sample_tables.spending_by_year"
     },
     {

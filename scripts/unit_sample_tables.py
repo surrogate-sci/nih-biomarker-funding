@@ -191,6 +191,12 @@ def spending_by_year(root: Path, records: pd.DataFrame) -> pd.DataFrame:
     samp = pool[pool["SCREEN_UNIT_ID"].isin(set(records["unit_id"]))]
     is_bio = samp["SCREEN_UNIT_ID"].isin(bio.index)
     share = samp[is_bio].groupby("FY")["cost"].sum() / samp.groupby("FY")["cost"].sum()
+    # One share for all years (no per-year or per-institute weighting): the share
+    # of all sampled grants' dollars graded as biomarker research, and as
+    # biomarker research or disease research without a biomarker component.
+    upper_units = set(records.loc[records["step0"].isin([br.BIOMARKER, "disease_non_biomarker"]), "unit_id"])
+    s_bio = samp.loc[is_bio, "cost"].sum() / samp["cost"].sum()
+    s_upper = samp.loc[samp["SCREEN_UNIT_ID"].isin(upper_units), "cost"].sum() / samp["cost"].sum()
     return pd.DataFrame(
         {
             "llm_biomarker_share": share,
@@ -199,6 +205,10 @@ def spending_by_year(root: Path, records: pd.DataFrame) -> pd.DataFrame:
             "llm_biomarker": est_usd.groupby(est["FY"]).sum(),
         }
     ).fillna(0.0).rename_axis("FY").reset_index().assign(
-        llm_biomarker_unweighted=lambda d: d["llm_biomarker_share"] * d["all_keyword"]
+        llm_biomarker_unweighted=lambda d: d["llm_biomarker_share"] * d["all_keyword"],
+        llm_biomarker_flat=lambda d: s_bio * d["all_keyword"],
+        llm_upper_flat=lambda d: s_upper * d["all_keyword"],
+        share_biomarker=s_bio,
+        share_upper=s_upper,
     )
 
