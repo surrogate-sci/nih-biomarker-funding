@@ -138,7 +138,7 @@ def spending_figure(y: pd.DataFrame) -> dict:
     fig.savefig(OUT / "S0_spending_by_year.png", dpi=240)
     plt.close(fig)
     tot = cum.iloc[-1].round(1)
-    sb, su = float(y["share_biomarker"].iloc[0]), float(y["share_upper"].iloc[0])
+    sb = float(y["share_biomarker"].iloc[0])
     data = y.drop(columns="all_keyword").assign(figure="S0_spending_by_year")
     return {
         "figure": "S0_spending_by_year",
