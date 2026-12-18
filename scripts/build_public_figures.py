@@ -150,7 +150,9 @@ def spending_figure(y: pd.DataFrame) -> dict:
             f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, all NIH institutes. Lower bound: grants "
             f"matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: ${tot['llm_biomarker_flat']}B; "
             f"with disease research without a biomarker component added: ${tot['llm_upper_flat']}B. The graded lines apply one "
-            f"share of the 20% sample's dollars ({sb:.0%} and {su:.0%}) to every year's spending on the screened grants."
+            f"share of graded dollars to every year's spending on the screened grants: {sb:.0%} and {su:.0%}, the mean of "
+            f"Luna's 20% sample of all institutes ({y['share_luna'].iloc[0]:.0%}, {y['share_upper_luna'].iloc[0]:.0%}) and "
+            f"Astra's 12-institute pilot ({y['share_astra'].iloc[0]:.0%}, {y['share_upper_astra'].iloc[0]:.0%}), unweighted."
         ),
         "n": int(len(y)),
         "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
@@ -858,7 +860,18 @@ def main(run: str) -> None:
     out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
     out.append(use_by_institute_bars(P, inst_labels, unit_name="grants" if unit_design else "grant-periods"))
     if unit_design:
-        out.insert(0, spending_figure(ut.spending_by_year(root, T["records"])))
+        # S0 graded lines: the mean of Luna's (this run) and Astra's dollar shares
+        y = ut.spending_by_year(root, T["records"])
+        luna = ut.dollar_shares(T["records"])
+        astra = ut.dollar_shares(br.build_tables(root, "astra_pilot", sc)["records"])
+        sb, su = (luna[0] + astra[0]) / 2, (luna[1] + astra[1]) / 2
+        y = y.assign(
+            share_biomarker=sb, share_upper=su,
+            llm_biomarker_flat=sb * y["all_keyword"], llm_upper_flat=su * y["all_keyword"],
+            share_luna=luna[0], share_astra=astra[0],
+            share_upper_luna=luna[1], share_upper_astra=astra[1],
+        )
+        out.insert(0, spending_figure(y))
         for o in out:
             o["n_text"] = unit_words(o["n_text"])
     if True:  # 1 and 3 repeat S1 and S2

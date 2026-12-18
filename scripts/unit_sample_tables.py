@@ -212,3 +212,14 @@ def spending_by_year(root: Path, records: pd.DataFrame) -> pd.DataFrame:
         share_upper=s_upper,
     )
 
+
+
+def dollar_shares(records: pd.DataFrame) -> tuple[float, float]:
+    """Unweighted shares of graded dollars: (biomarker research, biomarker
+    research or disease research without a biomarker component). ``records``
+    from either build_tables: counted rows with ``step0`` and ``dollars``."""
+    r = records[records["counted"]]
+    d = r["dollars"].fillna(0.0)
+    bio = d[r["step0"] == br.BIOMARKER].sum() / d.sum()
+    upper = d[r["step0"].isin([br.BIOMARKER, "disease_non_biomarker"])].sum() / d.sum()
+    return float(bio), float(upper)

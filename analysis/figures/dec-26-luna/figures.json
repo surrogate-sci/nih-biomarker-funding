@@ -5,7 +5,7 @@
       "figure": "S0_spending_by_year",
       "file": "S0_spending_by_year.png",
       "title": "Cumulative NIH spending on biomarker research since 2004",
-      "subtitle": "Nominal dollars, FY2004–2024, all NIH institutes. Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $91.7B; with disease research without a biomarker component added: $116.0B. The graded lines apply one share of the 20% sample's dollars (63% and 80%) to every year's spending on the screened grants.",
+      "subtitle": "Nominal dollars, FY2004–2024, all NIH institutes. Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $85.4B; with disease research without a biomarker component added: $114.3B. The graded lines apply one share of graded dollars to every year's spending on the screened grants: 59% and 79%, the mean of Luna's 20% sample of all institutes (63%, 80%) and Astra's 12-institute pilot (55%, 78%), unweighted.",
       "n": 21,
       "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
       "source": "unit_sample_tables.spending_by_year"
