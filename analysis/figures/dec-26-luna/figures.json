@@ -1,0 +1,95 @@
+{
+  "run": "luna_20pct",
+  "figures": [
+    {
+      "figure": "S0_spending_by_year",
+      "file": "S0_spending_by_year.png",
+      "title": "Cumulative NIH spending on biomarker research since 2004",
+      "subtitle": "Nominal dollars, FY2004–2024, 13 NIH institutes (the 12 pilot institutes and NIEHS). Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $86.5B (95% interval $84–$89B). For each institute, Luna's and Astra's shares of graded dollars are combined by inverse-variance weighting (40%–74% across institutes; NIEHS from Luna only) and applied to that institute's spending on the screened grants each year.",
+      "n": 21,
+      "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
+      "source": "unit_sample_tables.spending_by_year"
+    },
+    {
+      "figure": "A1_screening_grant_periods",
+      "file": "A1_screening_grant_periods.png",
+      "title": "Share of grants graded as biomarker research, by institute",
+      "subtitle": "Share of the 17,411 graded grants in each outcome. All 13 institutes: biomarker research 65% (11,268 graded), disease research without a biomarker component 22% (3,801 graded), infrastructure or support 13% (2,342 graded). Unit: a grant, or a sub-project of a multi-component grant, graded once on its most recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), FY2004–2024.",
+      "n": 17411,
+      "n_text": "17,411 graded grants",
+      "source": "report figure step0_by_institute (biomarker_report.build_figures), retitled"
+    },
+    {
+      "figure": "A2_screening_dollars",
+      "file": "A2_screening_dollars.png",
+      "title": "Share of dollars graded as biomarker research, by institute",
+      "subtitle": "Share of estimated dollars (nominal) awarded to screened grants of 13 NIH institutes, FY2004–2024, from 17,377 graded grants with a cost. All 13 institutes: biomarker research $89.1B (63%), disease research without a biomarker component $23.6B (17%), infrastructure or support $27.9B (20%). Each grant's dollars over FY2004–2024 follow its one grade.",
+      "n": 17377,
+      "n_text": "17,377 graded grants with a cost",
+      "source": "new: biomarker_report.dollar_table + stacked_bars (the report gives these dollars only in its screening table)"
+    },
+    {
+      "figure": "2_intended_use_by_design",
+      "file": "2_intended_use_by_design.png",
+      "title": "Research design within each intended biomarker use",
+      "subtitle": "Each row is the biomarker-research grants with one intended use and sums to 100%. n after each bar: graded grants in the bar; bars with fewer than 30 are not shown as shares. 11,268 grants graded as biomarker research. Unit: a grant, or a sub-project of a multi-component grant, graded once on its most recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), FY2004–2024.",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "report figure dim1_by_dim2, retitled"
+    },
+    {
+      "figure": "5_surrogate_endpoint",
+      "file": "5_surrogate_endpoint.png",
+      "title": "Estimated dollars by intended biomarker use, with the surrogate endpoint count",
+      "subtitle": "Surrogate endpoint: 6 of 11,268 graded biomarker-research grants (6 grants; weighted share 0.05%); 6 graded grants with a cost, estimated $86M of $89.1B (0.10%). Bars: estimated dollars (nominal) awarded to biomarker-research grants, from 11,242 graded grants with a cost, 13 NIH institutes, FY2004–2024; an amount resting on fewer than 30 graded grants with a cost is shown only for surrogate endpoint.",
+      "n": 11268,
+      "n_text": "6 of 11,268 biomarker-research grants; 6 award-years",
+      "source": "report figure dim1_dollars, retitled; subtitle numbers from biomarker_report.surrogate_summary"
+    },
+    {
+      "figure": "7_design_by_institute",
+      "file": "7_design_by_institute.png",
+      "title": "Research design, biomarker-research grants by institute",
+      "subtitle": "Each bar is one institute's biomarker-research grants and sums to 100%. Graded grants per institute: NCI 2,932, NHLBI 1,317, NIA 1,201, NIAID 855, NINDS 933, NIMH 906, NIDDK 763, NICHD 515, NIGMS 391, NIDA 348, NIBIB 448, NIAMS 339, ES 320. 11,268 grants graded as biomarker research. Unit: a grant, or a sub-project of a multi-component grant, graded once on its most recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), FY2004–2024.",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "report figure dim2_by_institute, retitled"
+    },
+    {
+      "figure": "8_evidence_by_institute",
+      "file": "8_evidence_by_institute.png",
+      "title": "Strength of biomarker evidence, by institute",
+      "subtitle": "Each bar is one institute's biomarker-research grants and sums to 100%. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right warm to cool colours (“Methods for causal validation”, grey, is not ranked). Graded grants per institute: NCI 2,932, NHLBI 1,317, NIA 1,201, NIAID 855, NINDS 933, NIMH 906, NIDDK 763, NICHD 515, NIGMS 391, NIDA 348, NIBIB 448, NIAMS 339, ES 320. 11,268 grants graded as biomarker research. Unit: a grant, or a sub-project of a multi-component grant, graded once on its most recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), FY2004–2024.",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "report figure dim3_by_institute, retitled"
+    },
+    {
+      "figure": "S1_intended_use",
+      "file": "S1_intended_use.png",
+      "title": "What NIH biomarker research grants are for: share by intended use",
+      "subtitle": "Estimates from a graded sample of NIH grants, 13 institutes, FY2004–2024",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
+    },
+    {
+      "figure": "S2_use_by_alignment",
+      "file": "S2_use_by_alignment.png",
+      "title": "Strength of biomarker evidence, by intended use",
+      "subtitle": "Estimates from a graded sample of NIH grants, 13 institutes, FY2004–2024",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
+    },
+    {
+      "figure": "6_intended_use_by_institute",
+      "file": "6_intended_use_by_institute.png",
+      "title": "What biomarker research grants are for, by institute",
+      "subtitle": "Share of each institute's biomarker-research grants with each intended use, for each institute; the top bar is all of them together, the darker bar the highest institute. Uses under 5% overall are not drawn: Monitoring, Quantitative methods, Target engagement, Safety, Surrogate endpoint.",
+      "n": 11268,
+      "n_text": "11,268 biomarker-research grants",
+      "source": "use_by_institute_bars (weighted shares)"
+    }
+  ]
+}

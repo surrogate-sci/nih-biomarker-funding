@@ -21,7 +21,6 @@ from plot_public_figures import (
     EXPANDED_ANNUAL_B,
     CPI_U,
     CPI_BASE_YEAR,
-    BAD_YEARS,
     build_csv,
     cumulative,
     inflation_adjust,
