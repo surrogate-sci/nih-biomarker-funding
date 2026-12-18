@@ -89,10 +89,6 @@ def dim1_use_codes(order: dict[int, list[str]]) -> list[str]:
     return [c for c in order[1] if c not in gr.NULL_DIM23]
 
 
-# Figures that must not merge distinct rubric codes set this to True.
-SPLIT_FAMILIES = False
-
-
 def code_families(codes: list[str]) -> dict[str, str]:
     """Code -> family, from the code names RUBRIC.md gives.
 
@@ -102,8 +98,6 @@ def code_families(codes: list[str]) -> dict[str, str]:
     more codes of the dimension form the family ``<word>_*``; every other code
     is its own family, under its own name.
     """
-    if SPLIT_FAMILIES:  # every code its own family: no merged bars
-        return {c: c for c in codes}
     first = [c.split("_")[0] for c in codes]
     return {c: (f"{w}_*" if first.count(w) > 1 else c) for c, w in zip(codes, first)}
 
