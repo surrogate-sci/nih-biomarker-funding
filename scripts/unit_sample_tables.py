@@ -229,3 +229,85 @@ def dollar_shares(records: pd.DataFrame) -> tuple[float, float]:
     bio = d[r["step0"] == br.BIOMARKER].sum() / d.sum()
     upper = d[r["step0"].isin([br.BIOMARKER, "disease_non_biomarker"])].sum() / d.sum()
     return float(bio), float(upper)
+
+
+def ratio_share(records: pd.DataFrame) -> pd.DataFrame:
+    """Per institute (``ic``): the share of graded dollars graded as biomarker
+    research and its standard error.
+
+    One row per grant (records summed): x = graded dollars, y = the part graded
+    as biomarker research. The share sum(y)/sum(x) is the slope of a weighted
+    least-squares fit of y on x (no intercept, weights 1/x), with
+    heteroskedasticity-robust HC1 errors (statsmodels).
+    """
+    import statsmodels.api as sm
+
+    r = records[records["counted"]].copy()
+    r["x"] = r["dollars"].fillna(0.0)
+    r["y"] = r["x"].where(r["step0"] == br.BIOMARKER, 0.0)
+    g = r.groupby(["ic", "unit_id"])[["x", "y"]].sum().reset_index()
+    g = g[g["x"] > 0]
+    rows = []
+    for ic, d in g.groupby("ic"):
+        fit = sm.WLS(d["y"], d[["x"]], weights=1.0 / d["x"]).fit(cov_type="HC1")
+        rows.append({"ic": ic, "share": float(fit.params["x"]), "var": float(fit.bse["x"]) ** 2, "n": len(d)})
+    return pd.DataFrame(rows)
+
+
+def ivw_combine(tables: dict[str, pd.DataFrame], method: str = "fixed") -> pd.DataFrame:
+    """Per institute, the runs' shares combined with
+    ``statsmodels.stats.meta_analysis.combine_effects`` (``method`` "fixed":
+    inverse-variance weighting; "random": DerSimonian-Laird random effects).
+    An institute graded by one run keeps that run's estimate."""
+    from statsmodels.stats.meta_analysis import combine_effects
+
+    long = pd.concat([t.assign(run=k) for k, t in tables.items()], ignore_index=True)
+    rows = []
+    for ic, d in long.groupby("ic"):
+        if len(d) == 1:
+            share, se = float(d["share"].iloc[0]), float(d["var"].iloc[0]) ** 0.5
+        else:
+            res = combine_effects(d["share"].to_numpy(), d["var"].to_numpy(), method_re="dl")
+            share = float(res.mean_effect_fe if method == "fixed" else res.mean_effect_re)
+            se = float(res.sd_eff_w_fe if method == "fixed" else res.sd_eff_w_re)
+        row = {"ic": ic, "share": share, "se": se}
+        for _, x in d.iterrows():
+            row[f"share_{x['run']}"], row[f"n_{x['run']}"] = x["share"], x["n"]
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def ivw_spending(root: Path, combined: pd.DataFrame) -> pd.DataFrame:
+    """Per fiscal year: dollars of core-term grants (lower bound) and the
+    estimate for biomarker research, sum over institutes of the institute's
+    combined share times its spending on screened grants that year."""
+    c = pd.read_csv(
+        Path(root) / CORPUS,
+        usecols=[
+            "APPLICATION_ID", "FY", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
+            "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
+            "SCREEN_UNIT_ID", "EXPLICIT_BIOMARKER", "SCREEN_ABSTRACT", "ADMINISTERING_IC",
+        ],
+        low_memory=False,
+    )
+    c["cost"] = record_costs(c).to_numpy()
+    scr = c[c["SCREEN_ABSTRACT"].astype(str).str.lower() == "true"]
+    unit_ic = scr.set_index("SCREEN_UNIT_ID")["ADMINISTERING_IC"].astype(str).str.strip()
+    unit_ic = unit_ic[unit_ic.isin(INSTITUTES)]
+    unit_ic = unit_ic[~unit_ic.index.duplicated()]
+    pool = c[c["SCREEN_UNIT_ID"].isin(unit_ic.index)].copy()
+    pool["ic"] = pool["SCREEN_UNIT_ID"].map(unit_ic)
+    core = pool["EXPLICIT_BIOMARKER"].astype(str).str.lower() == "true"
+    by = pool.groupby(["FY", "ic"])["cost"].sum().rename("spend").reset_index()
+    by = by.merge(combined[["ic", "share", "se"]], on="ic", how="left")
+    by["est"] = by["spend"] * by["share"]
+    by["est_var"] = (by["spend"] * by["se"]) ** 2
+    y = by.groupby("FY")[["est", "est_var"]].sum()
+    # Cumulative total: one share per institute in every year, so an
+    # institute's error is shared across its years; institutes are independent.
+    per_ic = by.groupby("ic").agg(spend=("spend", "sum"), se=("se", "first"))
+    total_se = float(np.sqrt(((per_ic["spend"] * per_ic["se"]) ** 2).sum()))
+    y["core_keyword"] = pool[core].groupby("FY")["cost"].sum()
+    y = y.fillna(0.0).rename(columns={"est": "llm_biomarker_ivw"}).reset_index()
+    y.attrs["total_se"] = total_se
+    return y

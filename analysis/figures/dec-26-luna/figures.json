@@ -5,7 +5,7 @@
       "figure": "S0_spending_by_year",
       "file": "S0_spending_by_year.png",
       "title": "Cumulative NIH spending on biomarker research since 2004",
-      "subtitle": "Nominal dollars, FY2004–2024, 13 NIH institutes (the 12 pilot institutes and NIEHS). Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $85.4B, applying 59% of every year's spending on the screened grants, the mean of Luna's 20% sample of 13 institutes (63%) and Astra's 12-institute pilot (55%), unweighted.",
+      "subtitle": "Nominal dollars, FY2004–2024, 13 NIH institutes (the 12 pilot institutes and NIEHS). Lower bound: grants matching a core biomarker term, $56.8B. Graded as biomarker research: $86.5B (95% interval $84–$89B). For each institute, Luna's and Astra's shares of graded dollars are combined by inverse-variance weighting (40%–74% across institutes; NIEHS from Luna only) and applied to that institute's spending on the screened grants each year.",
       "n": 21,
       "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
       "source": "unit_sample_tables.spending_by_year"

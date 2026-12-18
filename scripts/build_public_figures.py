@@ -103,16 +103,15 @@ UNIT_TITLES = {
 
 
 def spending_figure(y: pd.DataFrame) -> dict:
-    """S0: cumulative nominal dollars, FY2004 on. Lower bound: grants matching a
-    core biomarker term. Graded: one overall share of sampled dollars graded as
-    biomarker research, applied to each year's spending on screened grants (no
-    per-year or per-institute weighting). Upper: the same with disease research
-    without a biomarker component added. The screened pool itself (a retrieval
-    set from the expanded keyword terms) is never drawn or cited."""
+    """S0: cumulative nominal dollars, FY2004 on, 13 institutes. Lower bound:
+    grants matching a core biomarker term. LLM grading: per institute, Luna's and
+    Astra's shares of graded dollars combined by inverse variance, times the
+    institute's spending on screened grants each year. The screened pool itself
+    (a retrieval set from the expanded keyword terms) is never drawn or cited."""
     import matplotlib.pyplot as plt
 
     series = [
-        ("llm_biomarker_flat", "Biomarker research\n(LLM grading)", BRAND_TEAL),
+        ("llm_biomarker_ivw", "Biomarker research\n(LLM grading)", BRAND_TEAL),
         ("core_keyword", "Biomarker research\n(explicit keywords, lower)", "#C8640A"),
     ]
     cum = y.set_index("FY")[[c for c, _, _ in series]].cumsum() / 1e9
@@ -138,17 +137,20 @@ def spending_figure(y: pd.DataFrame) -> dict:
     fig.savefig(OUT / "S0_spending_by_year.png", dpi=240)
     plt.close(fig)
     tot = cum.iloc[-1].round(1)
-    sb = float(y["share_biomarker"].iloc[0])
-    data = y.drop(columns="all_keyword").assign(figure="S0_spending_by_year")
+    se = y.attrs["total_se"] / 1e9
+    comb = y.attrs["combined"]
+    data = y.drop(columns="est_var").assign(figure="S0_spending_by_year")
     return {
         "figure": "S0_spending_by_year",
         "file": "S0_spending_by_year.png",
         "title": title,
         "subtitle": (
-            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, 13 NIH institutes (the 12 pilot institutes and NIEHS). Lower bound: grants "
-            f"matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: ${tot['llm_biomarker_flat']}B, "
-            f"applying {sb:.0%} of every year's spending on the screened grants, the mean of Luna's 20% sample of 13 "
-            f"institutes ({y['share_luna'].iloc[0]:.0%}) and Astra's 12-institute pilot ({y['share_astra'].iloc[0]:.0%}), unweighted."
+            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, 13 NIH institutes (the 12 pilot institutes and NIEHS). "
+            f"Lower bound: grants matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: "
+            f"${tot['llm_biomarker_ivw']}B (95% interval ${tot['llm_biomarker_ivw'] - 1.96 * se:.0f}–"
+            f"${tot['llm_biomarker_ivw'] + 1.96 * se:.0f}B). For each institute, Luna's and Astra's shares of graded dollars "
+            f"are combined by inverse-variance weighting ({comb['share'].min():.0%}–{comb['share'].max():.0%} across institutes; "
+            "NIEHS from Luna only) and applied to that institute's spending on the screened grants each year."
         ),
         "n": int(len(y)),
         "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
@@ -859,17 +861,16 @@ def main(run: str) -> None:
     out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
     out.append(use_by_institute_bars(P, inst_labels, unit_name="grants" if unit_design else "grant-periods"))
     if unit_design:
-        # S0 graded lines: the mean of Luna's (this run) and Astra's dollar shares
-        y = ut.spending_by_year(root, T["records"])
-        luna = ut.dollar_shares(T["records"])
-        astra = ut.dollar_shares(br.build_tables(root, "astra_pilot", sc)["records"])
-        sb, su = (luna[0] + astra[0]) / 2, (luna[1] + astra[1]) / 2
-        y = y.assign(
-            share_biomarker=sb, share_upper=su,
-            llm_biomarker_flat=sb * y["all_keyword"], llm_upper_flat=su * y["all_keyword"],
-            share_luna=luna[0], share_astra=astra[0],
-            share_upper_luna=luna[1], share_upper_astra=astra[1],
+        # S0 graded line: per institute, Luna's and Astra's dollar shares
+        # combined by inverse variance, times that institute's yearly spending
+        combined = ut.ivw_combine(
+            {
+                "luna": ut.ratio_share(T["records"]),
+                "astra": ut.ratio_share(br.build_tables(root, "astra_pilot", sc)["records"]),
+            }
         )
+        y = ut.ivw_spending(root, combined)
+        y.attrs["combined"] = combined
         out.insert(0, spending_figure(y))
         for o in out:
             o["n_text"] = unit_words(o["n_text"])
