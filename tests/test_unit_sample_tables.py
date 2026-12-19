@@ -58,22 +58,24 @@ class SurrogateKeywordGrantsTest(unittest.TestCase):
         import pandas as pd
 
         rows = [
-            # one grant, two records in 2020 both mentioning it: counted once
-            (2020, "G1", "", "Uses a surrogate endpoint.", "T"),
-            (2020, "G1", "", "A surrogate end point again.", "T"),
-            # keyword field only
-            (2020, "G2", "biomarker;surrogate endpoint", "nothing here", "T"),
-            # title only, other year
-            (2021, "G3", "", "", "Surrogate endpoints for X"),
-            # no mention
-            (2021, "G4", "biomarker", "a surrogate marker", "T"),
+            # one grant, two records in 2020 (keyword field and phrase): counted once
+            (1, 2020, "CA", "G1", "surrogate endpoint;biomarker", "", "T"),
+            (2, 2020, "CA", "G1", "", "Uses a surrogate end point.", "T"),
+            # explicit phrases: marker, biomarker (plural)
+            (3, 2020, "CA", "G2", "biomarker", "a surrogate marker of response", "T"),
+            (4, 2021, "CA", "G3", "", "", "Surrogate biomarkers for X"),
+            # "surrogate" alone does not count
+            (5, 2021, "CA", "G4", "biomarker", "a surrogate for disease", "T"),
         ]
-        df = pd.DataFrame(rows, columns=["FY", "SCREEN_UNIT_ID", "MATCHED_CORE_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE"])
+        cols = ["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_UNIT_ID", "MATCHED_TERMS",
+                "ABSTRACT_TEXT", "PROJECT_TITLE"]
+        df = pd.DataFrame(rows, columns=cols).assign(SCREEN_ABSTRACT=True)
         with tempfile.TemporaryDirectory() as d:
             df.to_csv(Path(d) / "c.csv", index=False)
             out = ut.surrogate_keyword_grants(Path(d), "c.csv").set_index("FY")
-        self.assertEqual(out.loc[2020, "title_or_abstract"], 1)
-        self.assertEqual(out.loc[2020, "keyword_field"], 1)
-        self.assertEqual(out.loc[2021, "title_or_abstract"], 1)
-        self.assertEqual(out.loc[2021, "keyword_field"], 0)
-        self.assertEqual(out.attrs["grants_ever"], 2)
+        self.assertEqual(out.loc[2020, "grants"], 2)
+        self.assertEqual(out.loc[2021, "grants"], 1)
+        self.assertEqual(out.loc[2004, "grants"], 0)
+        self.assertTrue(out.loc[2013, "gap_year"])
+        self.assertFalse(out.loc[2020, "gap_year"])
+        self.assertEqual(out.attrs["grants_ever"], 3)

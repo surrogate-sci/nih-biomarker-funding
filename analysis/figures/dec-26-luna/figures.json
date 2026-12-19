@@ -50,9 +50,9 @@
       "figure": "S3_surrogate_keyword_grants",
       "file": "S3_surrogate_keyword_grants.png",
       "title": "Grants mentioning a surrogate endpoint, per year",
-      "subtitle": "Unique grants each fiscal year, FY2004–2025, 13 NIH institutes, found by keywords alone (no grading). Teal: the grant's title or abstract says \"surrogate endpoint\" (19–42 grants a year; 197 distinct grants over all years). Orange: NIH's own keyword field lists the term; that field is empty for FY2004–2006 and sparse in FY2013 and FY2018, so its dips are gaps in the field, not in the research.",
-      "n": 197,
-      "n_text": "197 distinct grants (title or abstract)",
+      "subtitle": "Unique grants each fiscal year, FY2004–2025, 13 NIH institutes, found by keywords alone (no grading): NIH's keyword field lists surrogate endpoint, or the title or abstract says \"surrogate endpoint\", \"surrogate marker\" or \"surrogate biomarker\". 947 distinct grants over all years; 115–191 a year where NIH's keyword field is complete. Hollow points (2004, 2005, 2006, 2013, 2018): NIH's keyword field is empty, mostly empty, or lacks the term, so those years rest mostly on the abstract search and run lower. A grant tagged with the keyword is not necessarily surrogate-endpoint research.",
+      "n": 947,
+      "n_text": "947 distinct grants",
       "source": "unit_sample_tables.surrogate_keyword_grants"
     },
     {

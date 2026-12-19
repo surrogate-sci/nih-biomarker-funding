@@ -285,33 +285,41 @@ def ivw_combine(tables: dict[str, pd.DataFrame], method: str = "fixed") -> pd.Da
     return pd.DataFrame(rows)
 
 
-SURROGATE_TEXT = r"surrogate end ?points?"
+# Explicit phrases searched in titles and abstracts (plurals and "end point" included).
+SURROGATE_TEXT = r"surrogate (?:end ?points?|markers?|biomarkers?)"
+# Years where NIH's keyword field (PROJECT_TERMS) cannot find surrogate-endpoint
+# grants, checked against the raw ExPORTER project files for the 13 institutes:
+# FY2004-2005 no record lists the term; FY2006 the field is empty; FY2013 and
+# FY2018 it is filled for about a third of records. Those years rest mostly on
+# the title/abstract search and are not comparable with the others.
+KEYWORD_FIELD_GAP_YEARS = (2004, 2005, 2006, 2013, 2018)
 
 
-def surrogate_keyword_grants(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
-    """Per fiscal year, unique grants (screening units) in the corpus whose
-    records that year mention a surrogate endpoint, counted two ways:
-    ``title_or_abstract`` (the words in the grant's own title or abstract) and
-    ``keyword_field`` (NIH's PROJECT_TERMS, via the core term "surrogate
-    endpoint" in ``MATCHED_CORE_TERMS``). The keyword field is empty for
-    FY2004-2006 and sparse in some years; the text count has no such gaps."""
+def surrogate_census(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
+    """Corpus records of grants that mention a surrogate endpoint: NIH's keyword
+    field (``MATCHED_TERMS`` has "surrogate endpoint", the curated match) or an
+    explicit phrase in the record's title or abstract (``SURROGATE_TEXT``)."""
     c = pd.read_csv(
         Path(root) / corpus,
-        usecols=["FY", "SCREEN_UNIT_ID", "MATCHED_CORE_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE"],
+        usecols=["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_UNIT_ID", "SCREEN_ABSTRACT",
+                 "MATCHED_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE"],
         low_memory=False,
     )
     text = (c["PROJECT_TITLE"].fillna("") + " " + c["ABSTRACT_TEXT"].fillna("")).str.lower()
-    hit_text = text.str.contains(SURROGATE_TEXT)
-    hit_kw = c["MATCHED_CORE_TERMS"].fillna("").str.contains("surrogate endpoint")
-    out = pd.DataFrame(
-        {
-            "title_or_abstract": c[hit_text].groupby("FY")["SCREEN_UNIT_ID"].nunique(),
-            "keyword_field": c[hit_kw].groupby("FY")["SCREEN_UNIT_ID"].nunique(),
-        },
-        index=sorted(c["FY"].unique()),
-    )
-    out = out.fillna(0).astype(int).rename_axis("FY").reset_index()
-    out.attrs["grants_ever"] = int(c.loc[hit_text, "SCREEN_UNIT_ID"].nunique())
+    c["by_keyword"] = c["MATCHED_TERMS"].fillna("").str.contains("surrogate endpoint")
+    c["by_text"] = text.str.contains(SURROGATE_TEXT)
+    return c[c["by_keyword"] | c["by_text"]]
+
+
+def surrogate_keyword_grants(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
+    """Per fiscal year, unique grants (screening units) in the surrogate census
+    (``surrogate_census``); ``gap_year`` marks KEYWORD_FIELD_GAP_YEARS."""
+    c = surrogate_census(root, corpus)
+    years = range(2004, int(c["FY"].max()) + 1)
+    out = c.groupby("FY")["SCREEN_UNIT_ID"].nunique().reindex(years, fill_value=0)
+    out = out.rename("grants").rename_axis("FY").reset_index()
+    out["gap_year"] = out["FY"].isin(KEYWORD_FIELD_GAP_YEARS)
+    out.attrs["grants_ever"] = int(c["SCREEN_UNIT_ID"].nunique())
     return out
 
 
