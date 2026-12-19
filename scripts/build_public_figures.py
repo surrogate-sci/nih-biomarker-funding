@@ -153,11 +153,60 @@ def spending_figure(y: pd.DataFrame) -> dict:
             "NIEHS from Luna only) and applied to that institute's spending on the screened grants each year."
         ),
         "n": int(len(y)),
-        "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
+        "n_text": f"every core-term grant (lower bound); {y.attrs['n_graded']:,} graded grants (shares)",
         "source": "unit_sample_tables.spending_by_year",
         "data": data,
     }
 
+
+
+def surrogate_keyword_figure(y: pd.DataFrame) -> dict:
+    """Unique grants per fiscal year whose title or abstract says "surrogate
+    endpoint", with NIH's keyword field shown for comparison (counts, not shares)."""
+    import matplotlib.pyplot as plt
+
+    series = [
+        ("title_or_abstract", "Title or abstract\nsays \"surrogate endpoint\"", BRAND_TEAL),
+        ("keyword_field", "NIH keyword field\nlists surrogate endpoint", "#C8640A"),
+    ]
+    d = y.set_index("FY")
+    fig, ax = plt.subplots(figsize=(10, 6.2))
+    for col, name, color in series:
+        v = d[col]
+        ax.plot(d.index, v, color=color, linewidth=2.6, marker="o", markersize=4)
+        ax.text(d.index[-1] + 0.4, v.iloc[-1], f"{name}\n{v.iloc[-1]} in {d.index[-1]}",
+                va="center", ha="left", fontsize=11, color=br.INK)
+    ax.set_xlim(d.index.min() - 0.3, d.index.max() + 0.3)
+    ax.set_ylim(0, None)
+    ax.yaxis.grid(True, color="#E4E1D8", linewidth=0.8)
+    ax.xaxis.grid(False)
+    ax.set_xticks(range(int(d.index.min()), int(d.index.max()) + 1, 4))
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
+    title = "Grants mentioning a surrogate endpoint, per year"
+    ax.set_title(title, loc="left", fontsize=13, fontweight="bold", color=br.INK, pad=12)
+    fig.subplots_adjust(left=0.08, right=0.62, top=0.9, bottom=0.08)
+    fig.savefig(OUT / "S3_surrogate_keyword_grants.png", dpi=240)
+    plt.close(fig)
+    t = d["title_or_abstract"]
+    return {
+        "figure": "S3_surrogate_keyword_grants",
+        "file": "S3_surrogate_keyword_grants.png",
+        "title": title,
+        "subtitle": (
+            f"Unique grants each fiscal year, FY{int(d.index.min())}–{int(d.index.max())}, 13 NIH institutes, "
+            "found by keywords alone (no grading). Teal: the grant's title or abstract says \"surrogate endpoint\" "
+            f"({t.min()}–{t.max()} grants a year; {y.attrs['grants_ever']} distinct grants over all years). "
+            "Orange: NIH's own keyword field lists the term; that field is empty for FY2004–2006 and sparse in "
+            "FY2013 and FY2018, so its dips are gaps in the field, not in the research."
+        ),
+        "n": int(y.attrs["grants_ever"]),
+        "n_text": f"{y.attrs['grants_ever']} distinct grants (title or abstract)",
+        "source": "unit_sample_tables.surrogate_keyword_grants",
+        "data": y.assign(figure="S3_surrogate_keyword_grants"),
+    }
 
 
 def use_by_institute_bars(
@@ -240,7 +289,7 @@ def unit_words(text: str) -> str:
     text = re.sub(r"(All (?:\d+ )?institutes), of \$[0-9.,]+B: ", r"\1: ", text)
     text = text.replace(
         "Unit: the award-year; an award-year's dollars follow the grade of its own abstract.",
-        "Each grant's dollars over FY2004–2024 follow its one grade.",
+        f"Each grant's dollars over {YEARS} follow its one grade.",
     )
     text = text.replace("keyword-matched grants", "screened grants")
     text = text.replace(
@@ -312,7 +361,8 @@ PLAIN_ALIGNMENT = {
     "causal_clinical": "Causal evidence in patients",
     "methods_for_causal": "Methods for causal validation",
 }
-SOURCE = "Estimates from a graded sample of NIH grants, {scope}, FY2004–2024"
+YEARS = "FY2004–2024"  # set from the run in main()
+SOURCE = "Estimates from a graded sample of NIH grants, {scope}, {years}"
 
 
 def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 institutes") -> list[dict]:
@@ -348,7 +398,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 inst
             weight="bold",
             color=ink,
         )
-        fig.text(0.015, 0.015, SOURCE.format(scope=scope), ha="left", va="bottom", fontsize=11, color=soft)
+        fig.text(0.015, 0.015, SOURCE.format(scope=scope, years=YEARS), ha="left", va="bottom", fontsize=11, color=soft)
 
     def axes_style(ax):
         ax.grid(False)
@@ -470,7 +520,7 @@ def _summary_entry(
         "figure": fid,
         "file": f"{fid}.png",
         "title": title,
-        "subtitle": SOURCE.format(scope=scope),
+        "subtitle": SOURCE.format(scope=scope, years=YEARS),
         "n": n,
         "n_text": f"{n:,} biomarker-research grant-periods",
         "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn",
@@ -594,6 +644,8 @@ def main(run: str) -> None:
 
     order = br.rubric_order()
     unit_design = gr.RUNS[run].get("design") == "unit_sample"
+    global YEARS
+    YEARS = gr.RUNS[run].get("years", YEARS)
     # Presentation is the same for every run: brand palette, plain names for the
     # rubric's families, institute abbreviations, title-only images.
     plain_family_labels()
@@ -869,9 +921,14 @@ def main(run: str) -> None:
                 "astra": ut.ratio_share(br.build_tables(root, "astra_pilot", sc)["records"]),
             }
         )
-        y = ut.ivw_spending(root, combined)
+        y = ut.ivw_spending(root, combined, gr.RUNS[run].get("corpus", ut.CORPUS))
         y.attrs["combined"] = combined
+        y.attrs["n_graded"] = int(T["records"]["unit_id"].nunique())
         out.insert(0, spending_figure(y))
+        corpus = gr.RUNS[run].get("corpus", ut.CORPUS)
+        s3 = surrogate_keyword_figure(ut.surrogate_keyword_grants(root, corpus))
+        at = next((i + 1 for i, o in enumerate(out) if o["figure"] == "5_surrogate_endpoint"), len(out))
+        out.insert(at, s3)
         for o in out:
             o["n_text"] = unit_words(o["n_text"])
     if True:  # 1 and 3 repeat S1 and S2

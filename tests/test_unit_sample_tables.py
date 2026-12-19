@@ -48,3 +48,32 @@ class RatioIVWTest(unittest.TestCase):
         self.assertAlmostEqual(c.loc["CA", "share"], (0.6 / 0.01 + 0.4 / 0.03) / (1 / 0.01 + 1 / 0.03))
         self.assertAlmostEqual(c.loc["CA", "se"], (1 / 0.01 + 1 / 0.03) ** -0.5)
         self.assertAlmostEqual(c.loc["ES", "share"], 0.5)  # one run only
+
+
+class SurrogateKeywordGrantsTest(unittest.TestCase):
+    def test_counts_unique_grants_per_year(self):
+        import tempfile
+        from pathlib import Path
+
+        import pandas as pd
+
+        rows = [
+            # one grant, two records in 2020 both mentioning it: counted once
+            (2020, "G1", "", "Uses a surrogate endpoint.", "T"),
+            (2020, "G1", "", "A surrogate end point again.", "T"),
+            # keyword field only
+            (2020, "G2", "biomarker;surrogate endpoint", "nothing here", "T"),
+            # title only, other year
+            (2021, "G3", "", "", "Surrogate endpoints for X"),
+            # no mention
+            (2021, "G4", "biomarker", "a surrogate marker", "T"),
+        ]
+        df = pd.DataFrame(rows, columns=["FY", "SCREEN_UNIT_ID", "MATCHED_CORE_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE"])
+        with tempfile.TemporaryDirectory() as d:
+            df.to_csv(Path(d) / "c.csv", index=False)
+            out = ut.surrogate_keyword_grants(Path(d), "c.csv").set_index("FY")
+        self.assertEqual(out.loc[2020, "title_or_abstract"], 1)
+        self.assertEqual(out.loc[2020, "keyword_field"], 1)
+        self.assertEqual(out.loc[2021, "title_or_abstract"], 1)
+        self.assertEqual(out.loc[2021, "keyword_field"], 0)
+        self.assertEqual(out.attrs["grants_ever"], 2)

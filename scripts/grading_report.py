@@ -701,6 +701,38 @@ RUNS = {
             "2026-12-18T07-49-57-00-00_biomarker-grading_ZMi8Ax53DVEnNBsuC5av5f.eval",
         ],
     ),
+}
+# Set B extended to FY2025 (Dec 18): the same Luna run plus a 20% institute-stratified
+# sample of the 4,719 grants new in FY2025, screened and graded with the same prompts.
+# Units already in the 2004-2024 pool keep their sampling stratum and grade; dollars
+# come from the 2004-2025 corpus.
+RUNS["luna_20pct_2025"] = dict(
+    RUNS["luna_20pct"],
+    date="2026-12-18",
+    corpus="data/nih_biomarker_corpus_2004-2025.csv",
+    base_corpus="data/nih_biomarker_corpus_2004-2024.csv",
+    years="FY2004–2025",
+    queue=[
+        RUNS["luna_20pct"]["queue"],
+        "logs/2026-12-18_step0-screen-fy2025-20pct_pi-luna/queue.jsonl",
+    ],
+    screen_logs=[
+        *RUNS["luna_20pct"]["screen_logs"],
+        "logs/2026-12-18_step0-screen-fy2025-944_pi-luna-inspect/"
+        "2026-12-18T17-41-59-00-00_step0-screen_Dajsw7VJkk4c78JNSb4i9e.eval",
+    ],
+    logs=[
+        *RUNS["luna_20pct"]["logs"],
+        "logs/2026-12-18_full-rubric-fy2025-859_pi-luna-inspect/"
+        "2026-12-18T17-52-25-00-00_biomarker-grading_nbvLgGNgSSVeB9Btm2A3GA.eval",
+    ],
+    retry_logs=[
+        *RUNS["luna_20pct"]["retry_logs"],
+        "logs/2026-12-18_full-rubric-fy2025-invalid-2_pi-luna-inspect_retry/"
+        "2026-12-18T18-34-01-00-00_biomarker-grading_K2cY4VXVBPRomqrR2VTsWX.eval",
+    ],
+)
+RUNS.update({
     "astra_nci100_pi": dict(
         model="GPT-6 Astra",
         transport="Pi CLI (results.jsonl)",
@@ -708,7 +740,7 @@ RUNS = {
         date="2026-12-10",
         logs=["logs/2026-12-10_nci-100_pi-astra/results.jsonl"],
     ),
-}
+})
 
 
 def manifest_flags(manifest: Path, runs: dict = RUNS) -> dict:
