@@ -69,7 +69,10 @@ class SurrogateKeywordGrantsTest(unittest.TestCase):
         ]
         cols = ["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_UNIT_ID", "MATCHED_TERMS",
                 "ABSTRACT_TEXT", "PROJECT_TITLE"]
-        df = pd.DataFrame(rows, columns=cols).assign(SCREEN_ABSTRACT=True)
+        df = pd.DataFrame(rows, columns=cols).assign(
+            SCREEN_ABSTRACT=True, TOTAL_COST=100.0, TOTAL_COST_SUB_PROJECT=None,
+            IS_SUBPROJECT=False, OWN_UNIT=False, PARENT_APPLICATION_IDS=None,
+        )
         with tempfile.TemporaryDirectory() as d:
             df.to_csv(Path(d) / "c.csv", index=False)
             out = ut.surrogate_keyword_grants(Path(d), "c.csv").set_index("FY")
@@ -79,3 +82,6 @@ class SurrogateKeywordGrantsTest(unittest.TestCase):
         self.assertTrue(out.loc[2013, "gap_year"])
         self.assertFalse(out.loc[2020, "gap_year"])
         self.assertEqual(out.attrs["grants_ever"], 3)
+        # dollars: every matching record's cost (G1 has two award records in 2020)
+        self.assertEqual(out.loc[2020, "dollars"], 300.0)
+        self.assertEqual(out.loc[2021, "dollars"], 100.0)

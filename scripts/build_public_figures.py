@@ -161,31 +161,39 @@ def spending_figure(y: pd.DataFrame) -> dict:
 
 
 def surrogate_keyword_figure(y: pd.DataFrame) -> dict:
-    """Unique grants per fiscal year mentioning a surrogate endpoint (NIH keyword
-    field or explicit title/abstract phrase); counts, not shares. Years where the
-    keyword field cannot find them are drawn hollow."""
+    """Two panels sharing the year axis: unique grants per fiscal year mentioning a
+    surrogate endpoint (NIH keyword field or explicit title/abstract phrase), and
+    those grants' nominal dollars that year. Keyword counts only, no grading.
+    Years where the keyword field cannot find them are drawn hollow."""
     import matplotlib.pyplot as plt
 
     d = y.set_index("FY")
-    fig, ax = plt.subplots(figsize=(10, 6.2))
-    ax.plot(d.index, d["grants"], color=BRAND_TEAL, linewidth=2.2, zorder=1)
+    d["dollars_m"] = d["dollars"] / 1e6
     full, gap = d[~d["gap_year"]], d[d["gap_year"]]
-    ax.scatter(full.index, full["grants"], s=36, color=BRAND_TEAL, zorder=2)
-    ax.scatter(gap.index, gap["grants"], s=36, facecolor="white", edgecolor=BRAND_TEAL, linewidth=1.6, zorder=2)
-    ax.text(d.index[-1] + 0.4, d["grants"].iloc[-1], f"{d['grants'].iloc[-1]} grants\nin {d.index[-1]}",
-            va="center", ha="left", fontsize=11, color=br.INK)
-    ax.set_xlim(d.index.min() - 0.3, d.index.max() + 0.3)
-    ax.set_ylim(0, None)
-    ax.yaxis.grid(True, color="#E4E1D8", linewidth=0.8)
-    ax.xaxis.grid(False)
-    ax.set_xticks(range(int(d.index.min()), int(d.index.max()) + 1, 4))
-    ax.set_axisbelow(True)
-    for side in ("top", "right", "left"):
-        ax.spines[side].set_visible(False)
-    ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 8.4), sharex=True)
+    for ax, col, label, fmt in (
+        (axes[0], "grants", "Grants", lambda v: f"{v:.0f}"),
+        (axes[1], "dollars_m", "Dollars", lambda v: f"${v:.0f}M"),
+    ):
+        ax.plot(d.index, d[col], color=BRAND_TEAL, linewidth=2.2, zorder=1)
+        ax.scatter(full.index, full[col], s=36, color=BRAND_TEAL, zorder=2)
+        ax.scatter(gap.index, gap[col], s=36, facecolor="white", edgecolor=BRAND_TEAL, linewidth=1.6, zorder=2)
+        last = d[col].iloc[-1]
+        ax.text(d.index[-1] + 0.4, last, f"{fmt(last)}\nin {d.index[-1]}", va="center", ha="left", fontsize=11, color=br.INK)
+        ax.set_ylim(0, None)
+        ax.yaxis.set_major_formatter(lambda v, _, f=fmt: f(v))
+        ax.yaxis.grid(True, color="#E4E1D8", linewidth=0.8)
+        ax.xaxis.grid(False)
+        ax.set_axisbelow(True)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
+        ax.set_title(label, loc="left", fontsize=11, color=br.INK_SOFT, pad=6)
+    axes[1].set_xlim(d.index.min() - 0.3, d.index.max() + 0.3)
+    axes[1].set_xticks(range(int(d.index.min()), int(d.index.max()) + 1, 4))
     title = "Grants mentioning a surrogate endpoint, per year"
-    ax.set_title(title, loc="left", fontsize=13, fontweight="bold", color=br.INK, pad=12)
-    fig.subplots_adjust(left=0.08, right=0.8, top=0.9, bottom=0.08)
+    fig.suptitle(title, x=0.08, ha="left", fontsize=13, fontweight="bold", color=br.INK)
+    fig.subplots_adjust(left=0.1, right=0.8, top=0.9, bottom=0.06, hspace=0.25)
     fig.savefig(OUT / "S3_surrogate_keyword_grants.png", dpi=240)
     plt.close(fig)
     f = full["grants"]
@@ -195,12 +203,14 @@ def surrogate_keyword_figure(y: pd.DataFrame) -> dict:
         "file": "S3_surrogate_keyword_grants.png",
         "title": title,
         "subtitle": (
-            f"Unique grants each fiscal year, FY{int(d.index.min())}–{int(d.index.max())}, 13 NIH institutes, found by "
-            "keywords alone (no grading): NIH's keyword field lists surrogate endpoint, or the title or abstract says "
-            "\"surrogate endpoint\", \"surrogate marker\" or \"surrogate biomarker\". "
-            f"{y.attrs['grants_ever']} distinct grants over all years; {f.min()}–{f.max()} a year where NIH's keyword field is complete. "
+            f"Unique grants each fiscal year and their nominal dollars that year, FY{int(d.index.min())}–{int(d.index.max())}, "
+            "13 NIH institutes, found by keywords alone (no grading): NIH's keyword field lists surrogate endpoint, or "
+            "the title or abstract says \"surrogate endpoint\", \"surrogate marker\" or \"surrogate biomarker\". "
+            f"{y.attrs['grants_ever']} distinct grants and ${y.attrs['dollars_total'] / 1e9:.1f}B over all years; "
+            f"{f.min()}–{f.max()} grants a year where NIH's keyword field is complete. A lower bound: biomarker research "
+            "that has a surrogate use in mind without using these words is not counted. "
             f"Hollow points ({gaps}): NIH's keyword field is empty, mostly empty, or lacks the term, so those years rest "
-            "mostly on the abstract search and run lower. A grant tagged with the keyword is not necessarily surrogate-endpoint research."
+            "mostly on the abstract search and run lower."
         ),
         "n": int(y.attrs["grants_ever"]),
         "n_text": f"{y.attrs['grants_ever']} distinct grants",

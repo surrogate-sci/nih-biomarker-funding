@@ -57,7 +57,7 @@ def record_costs(corpus: pd.DataFrame) -> pd.Series:
     c["app"] = c["APPLICATION_ID"].astype(str)
     sub = c["IS_SUBPROJECT"].astype(str).str.lower() == "true"
     own = c["OWN_UNIT"].astype(str).str.lower() == "true"
-    parent = c["PARENT_APPLICATION_IDS"].astype(str).str.split(";").str[0]
+    parent = c["PARENT_APPLICATION_IDS"].fillna("").astype(str).str.split(";").str[0]
     parent_in = parent.isin(set(c["app"]))
     sub_cost = pd.to_numeric(c["TOTAL_COST_SUB_PROJECT"], errors="coerce").fillna(0)
     cost = pd.to_numeric(c["TOTAL_COST"], errors="coerce").fillna(0)
@@ -302,9 +302,11 @@ def surrogate_census(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
     c = pd.read_csv(
         Path(root) / corpus,
         usecols=["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_UNIT_ID", "SCREEN_ABSTRACT",
-                 "MATCHED_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE"],
+                 "MATCHED_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE", "TOTAL_COST",
+                 "TOTAL_COST_SUB_PROJECT", "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS"],
         low_memory=False,
     )
+    c["cost"] = record_costs(c).to_numpy()  # on the whole corpus, so sub-project dollars are not double counted
     text = (c["PROJECT_TITLE"].fillna("") + " " + c["ABSTRACT_TEXT"].fillna("")).str.lower()
     c["by_keyword"] = c["MATCHED_TERMS"].fillna("").str.contains("surrogate endpoint")
     c["by_text"] = text.str.contains(SURROGATE_TEXT)
@@ -316,10 +318,17 @@ def surrogate_keyword_grants(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
     (``surrogate_census``); ``gap_year`` marks KEYWORD_FIELD_GAP_YEARS."""
     c = surrogate_census(root, corpus)
     years = range(2004, int(c["FY"].max()) + 1)
-    out = c.groupby("FY")["SCREEN_UNIT_ID"].nunique().reindex(years, fill_value=0)
-    out = out.rename("grants").rename_axis("FY").reset_index()
+    out = pd.DataFrame(
+        {
+            "grants": c.groupby("FY")["SCREEN_UNIT_ID"].nunique(),
+            "dollars": c.groupby("FY")["cost"].sum(),
+        }
+    ).reindex(years, fill_value=0)
+    out = out.rename_axis("FY").reset_index()
+    out["grants"] = out["grants"].astype(int)
     out["gap_year"] = out["FY"].isin(KEYWORD_FIELD_GAP_YEARS)
     out.attrs["grants_ever"] = int(c["SCREEN_UNIT_ID"].nunique())
+    out.attrs["dollars_total"] = float(c["cost"].sum())
     return out
 
 
