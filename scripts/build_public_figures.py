@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import textwrap
+import re
 import sys
 from pathlib import Path
 
@@ -40,12 +42,222 @@ sys.path.insert(0, str(REPO))
 
 from scripts import biomarker_report as br  # noqa: E402
 from scripts import grading_report as gr  # noqa: E402
+from scripts import unit_sample_tables as ut  # noqa: E402
 
 OUT = REPO / "analysis" / "public-page"
 # Dimension 1 codes added to RUBRIC.md after the December 4 pilot was graded.
 NEW_CODES = {"biomarker_undecided"}
 # Public name of Dimension 3 (Manjari, 2026-12-16); its level names are unchanged.
 D3_NAME = "biomarker alignment of research design"
+# unit_sample runs (one grade per grant): figures repeated by S1 / S2
+DUPLICATES = {"1_intended_use", "3_intended_use_by_evidence"}
+# unit_sample runs: left off the page (evidence within design mostly restates the rubric)
+OMIT_UNIT = {"4_design_by_evidence"}
+
+
+# Surrogate Science brand palette (surrogate-sci/science-pub-template colors.css:
+# paper #F5F0E2, teal #235F66, orange #F28A1C, amber #FFB83E, charcoal #30332F).
+# Evidence levels, weak -> strong, warm to cool: a darker orange (the brand orange
+# sits too close to amber, normal-vision dE 11) and a lighter teal step;
+# validate_palette.js: CVD and normal-vision separation PASS; the brand teal's low
+# chroma and amber's lightness are kept, with values printed on every segment.
+BRAND_TEAL, BRAND_AMBER, BRAND_GREY = "#235F66", "#FFB83E", "#A9AAA6"
+BRAND_EVIDENCE = {
+    "correlational": "#C8640A",
+    "experimental_weak": BRAND_AMBER,
+    "causal_preclinical": "#5E9CA3",
+    "causal_clinical": BRAND_TEAL,
+    "methods_for_causal": BRAND_GREY,
+}
+BRAND_EVIDENCE_DARK = {"correlational", "causal_clinical"}
+# Step 0 outcomes read from ramp[0] (not applicable), ramp[2] (disease) and
+# ramp[-2] (biomarker research) in build_figures and main.
+BRAND_RAMP = [BRAND_GREY, "#F2D9A6", BRAND_AMBER, BRAND_TEAL, "#173F44"]
+
+
+def brand_colors(pal: dict) -> dict:
+    """Use the brand palette for every figure of a unit_sample run."""
+    global ALIGNMENT_COLORS
+    br.LABELS.update(PLAIN_ALIGNMENT)  # same evidence-level names in every figure
+    br.EVIDENCE_COLORS = BRAND_EVIDENCE
+    br.EVIDENCE_DARK = BRAND_EVIDENCE_DARK
+    ALIGNMENT_COLORS = {k: v for k, v in BRAND_EVIDENCE.items() if k != "methods_for_causal"}
+    return {**pal, "core": BRAND_TEAL, "other": BRAND_GREY}
+
+
+def plain_family_labels() -> None:
+    """Plain names for the rubric's code families (no '(3 codes)' suffix), the
+    same names S1 uses, so every figure names a use the same way."""
+    br.LABELS.update(PLAIN_USE)
+    br.LABELS.update({"observational_*": "Observational", "experimental_*": "Experimental"})
+
+
+# unit_sample runs: short titles in one pattern (what is shown, then "by" what)
+UNIT_TITLES = {
+    "A1_screening_grant_periods": "Share of grants graded as biomarker research, by institute",
+    "A2_screening_dollars": "Share of dollars graded as biomarker research, by institute",
+    "4_design_by_evidence": "Strength of biomarker evidence, by research design",
+    "6_intended_use_by_institute": "What biomarker research grants are for, by institute",
+    "8_evidence_by_institute": "Strength of biomarker evidence, by institute",
+}
+
+
+def spending_figure(y: pd.DataFrame) -> dict:
+    """S0: cumulative nominal dollars, FY2004 on, 13 institutes. Lower bound:
+    grants matching a core biomarker term. LLM grading: per institute, Luna's and
+    Astra's shares of graded dollars combined by inverse variance, times the
+    institute's spending on screened grants each year. The screened pool itself
+    (a retrieval set from the expanded keyword terms) is never drawn or cited."""
+    import matplotlib.pyplot as plt
+
+    series = [
+        ("llm_biomarker_ivw", "Biomarker research\n(LLM grading)", BRAND_TEAL),
+        ("core_keyword", "Biomarker research\n(explicit keywords, lower)", "#C8640A"),
+    ]
+    cum = y.set_index("FY")[[c for c, _, _ in series]].cumsum() / 1e9
+    fig, ax = plt.subplots(figsize=(10, 6.2))
+    for col, name, color in series:
+        v = cum[col]
+        ax.plot(cum.index, v, color=color, linewidth=2.6)
+        ax.text(cum.index[-1] + 0.4, v.iloc[-1], f"{name}\n${v.iloc[-1]:.0f}B",
+                va="center", ha="left", fontsize=11, color=br.INK)
+    ax.set_xlim(cum.index.min() - 0.3, cum.index.max() + 0.3)
+    ax.set_ylim(0, None)
+    ax.yaxis.set_major_formatter(lambda v, _: f"${v:.0f}B")
+    ax.yaxis.grid(True, color="#E4E1D8", linewidth=0.8)
+    ax.xaxis.grid(False)
+    ax.set_xticks(range(int(cum.index.min()), int(cum.index.max()) + 1, 4))
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors=br.INK_SOFT, labelsize=11, length=0)
+    title = "Cumulative NIH spending on biomarker research since 2004"
+    ax.set_title(title, loc="left", fontsize=13, fontweight="bold", color=br.INK, pad=12)
+    fig.subplots_adjust(left=0.08, right=0.62, top=0.9, bottom=0.08)
+    fig.savefig(OUT / "S0_spending_by_year.png", dpi=240)
+    plt.close(fig)
+    tot = cum.iloc[-1].round(1)
+    se = y.attrs["total_se"] / 1e9
+    comb = y.attrs["combined"]
+    data = y.drop(columns="est_var").assign(figure="S0_spending_by_year")
+    return {
+        "figure": "S0_spending_by_year",
+        "file": "S0_spending_by_year.png",
+        "title": title,
+        "subtitle": (
+            f"Nominal dollars, FY{int(y['FY'].min())}–{int(y['FY'].max())}, 13 NIH institutes (the 12 pilot institutes and NIEHS). "
+            f"Lower bound: grants matching a core biomarker term, ${tot['core_keyword']}B. Graded as biomarker research: "
+            f"${tot['llm_biomarker_ivw']}B (95% interval ${tot['llm_biomarker_ivw'] - 1.96 * se:.0f}–"
+            f"${tot['llm_biomarker_ivw'] + 1.96 * se:.0f}B). For each institute, Luna's and Astra's shares of graded dollars "
+            f"are combined by inverse-variance weighting ({comb['share'].min():.0%}–{comb['share'].max():.0%} across institutes; "
+            "NIEHS from Luna only) and applied to that institute's spending on the screened grants each year."
+        ),
+        "n": int(len(y)),
+        "n_text": "every core-term grant (lower bound); 17,411 graded grants (shares)",
+        "source": "unit_sample_tables.spending_by_year",
+        "data": data,
+    }
+
+
+
+def use_by_institute_bars(
+    P: pd.DataFrame, inst_labels: dict, min_share: float = 0.05, unit_name: str = "grants"
+) -> dict:
+    """Figure 6 for unit_sample runs: one strip of columns, one per intended use
+    (uses with at least ``min_share`` overall, most common first); rows are all
+    institutes then the 12 largest, named once on the left. One hue; the highest
+    institute in each column is darker; a hairline marks the all-institutes share;
+    numbers only on the all-institutes bar and the highest bar."""
+    import matplotlib.pyplot as plt
+
+    g = P.assign(use=P["dim1_family"].map(lambda f: PLAIN_USE.get(f, f)))
+    g = g[g["use"].isin(PLAIN_USE.values())]
+    tot = P.groupby("institute")["weight"].sum()
+    by = g.groupby(["use", "institute"])["weight"].sum().div(tot, level="institute").unstack(fill_value=0)
+    insts = [c for c in inst_labels if c in by.columns]
+    pooled = g.groupby("use")["weight"].sum() / P["weight"].sum()
+    uses = [u for u in pooled.sort_values(ascending=False).index if pooled[u] >= min_share]
+    left_out = [u for u in pooled.sort_values(ascending=False).index if pooled[u] < min_share]
+    ypos = [0, *[k + 1.6 for k in range(1, len(insts) + 1)]]
+    names = [br.POOLED, *[inst_labels[c] for c in insts]]
+    xmax = max(by.loc[uses].max().max(), pooled[uses].max())
+    fig, axes = plt.subplots(1, len(uses), figsize=(16, 6.2), sharey=True, sharex=True)
+    for ax, use in zip(axes, uses):
+        v = by.loc[use, insts]
+        top = v.idxmax()
+        ax.barh(ypos[0], pooled[use], color=BRAND_TEAL, height=0.8)
+        ax.barh(ypos[1:], v.to_numpy(), height=0.8,
+                color=["#3E7F86" if c == top else "#A9C7CA" for c in insts])
+        ax.text(pooled[use] + xmax * 0.03, ypos[0], f"{pooled[use]:.0%}", va="center",
+                fontsize=10, fontweight="bold", color=br.INK)
+        ax.text(v[top] + xmax * 0.03, ypos[1 + insts.index(top)], f"{v[top]:.0%}", va="center",
+                fontsize=10, color=br.INK)
+        ax.set_title("\n".join(textwrap.wrap(use, 14, break_long_words=False)), loc="left", fontsize=11.5,
+                     fontweight="bold", color=br.INK)
+        ax.grid(False)
+        ax.set_xlim(0, xmax * 1.35)
+        ax.set_xticks([])
+        for side in ("top", "right", "bottom", "left"):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(length=0)
+    axes[0].set_yticks(ypos, names, fontsize=11, color=br.INK)
+    axes[0].get_yticklabels()[0].set_fontweight("bold")
+    axes[0].invert_yaxis()
+    title = "What biomarker research grants are for, by institute"
+    fig.suptitle(title, x=0.01, ha="left", fontsize=14, fontweight="bold", color=br.INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.93), w_pad=0.6)
+    fig.savefig(OUT / "6_intended_use_by_institute.png", dpi=220)
+    plt.close(fig)
+    data = by.stack().rename("share").reset_index().assign(figure="6_intended_use_by_institute")
+    return {
+        "figure": "6_intended_use_by_institute",
+        "file": "6_intended_use_by_institute.png",
+        "title": title,
+        "subtitle": (
+            "Share of each institute's biomarker-research grants with each intended use, for each "
+            "institute; the top bar is all of them together, the darker bar the highest institute. "
+            f"Uses under {min_share:.0%} overall are not drawn: {', '.join(left_out)}."
+        ),
+        "n": int(P["unit"].nunique()),
+        "n_text": f"{P['unit'].nunique():,} biomarker-research {unit_name}",
+        "source": "use_by_institute_bars (weighted shares)",
+        "data": data,
+    }
+
+
+def no_pool(text: str) -> str:
+    """Drop the screened pool's total and 'keyword-matched' wording: the pool came
+    from the expanded keyword terms, a retrieval step only, never cited."""
+    text = re.sub(r"(All (?:\d+ )?institutes), of \$[0-9.,]+B: ", r"\1: ", text)
+    return text.replace("keyword-matched grants", "screened grants")
+
+
+def unit_words(text: str) -> str:
+    """Grant-period wording -> grant wording, for runs graded once per grant.
+
+    Also drops any total for the whole screened pool: that pool came from the
+    expanded keyword terms, a retrieval step only, and its total is never cited."""
+    text = re.sub(r"(All (?:\d+ )?institutes), of \$[0-9.,]+B: ", r"\1: ", text)
+    text = text.replace(
+        "Unit: the award-year; an award-year's dollars follow the grade of its own abstract.",
+        "Each grant's dollars over FY2004–2024 follow its one grade.",
+    )
+    text = text.replace("keyword-matched grants", "screened grants")
+    text = text.replace(
+        " A grant-period whose records carry different outcomes is split equally between them.", ""
+    )
+    for a, b in (
+        ("grant-periods", "grants"),
+        ("grant-period", "grant"),
+        ("Grant-periods", "Grants"),
+        ("graded award-years", "graded grants with a cost"),
+        ("All 12 institutes", "All 13 institutes"),
+        ("12 NIH institutes", "13 NIH institutes"),
+        (" (per-institute n in the subtitle)", ""),
+        (" (row n in the figure)", ""),
+    ):
+        text = text.replace(a, b)
+    return text
 
 
 def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
@@ -53,6 +265,7 @@ def retitle(chart, title: str, subtitle: str, width_chars: int = 110):
     t = chart.title
     t.text = br._wrap(title, int(width_chars * 0.66))
     t.subtitle = br._wrap(subtitle, width_chars)
+    t.fontSize = 14  # modest headline; detail lives in the caption
     chart.title = t
     return chart
 
@@ -81,6 +294,7 @@ PLAIN_USE = {
     "stratification_*": "Stratification",
     "methods_*": "Quantitative methods",
     "surrogate_endpoint": "Surrogate endpoint",
+    "biomarker_undecided": "Ambiguous biomarker research",
 }
 NOT_DRAWN = "assay_technology_unspecified"
 # Evidence levels weakest -> strongest: warm to cool Okabe-Ito hues from
@@ -98,10 +312,10 @@ PLAIN_ALIGNMENT = {
     "causal_clinical": "Causal evidence in patients",
     "methods_for_causal": "Methods for causal validation",
 }
-SOURCE = "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024"
+SOURCE = "Estimates from a graded sample of NIH grants, {scope}, FY2004–2024"
 
 
-def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
+def summary_figures(P: pd.DataFrame, order, sc, pal: dict, scope: str = "12 institutes") -> list[dict]:
     """S1 (intended use) and S2 (use x biomarker alignment) for lay readers.
 
     P: biomarker-research grant-periods (``grant_period_rows``). Shares come
@@ -118,7 +332,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
     # Denominator: every biomarker-research grant-period, the undrawn family
     # included; shares are not renormalised after it is dropped.
     s1 = br.share_table(g, "use", [*PLAIN_USE.values(), NOT_DRAWN])
-    s1 = s1[s1["use"] != NOT_DRAWN].sort_values("share", ascending=False)
+    s1 = s1[(s1["use"] != NOT_DRAWN) & (s1["n"] > 0)].sort_values("share", ascending=False)
     rows = list(s1["use"])
     s1 = s1.reset_index(drop=True)
 
@@ -129,12 +343,12 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             "\n".join(br._wrap(title, 48)),
             ha="left",
             va="top",
-            fontsize=17,
+            fontsize=13,
             linespacing=1.15,
             weight="bold",
             color=ink,
         )
-        fig.text(0.015, 0.015, SOURCE, ha="left", va="bottom", fontsize=11, color=soft)
+        fig.text(0.015, 0.015, SOURCE.format(scope=scope), ha="left", va="bottom", fontsize=11, color=soft)
 
     def axes_style(ax):
         ax.grid(False)
@@ -170,6 +384,7 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             "What NIH biomarker research grants are for: share by intended use",
             s1[["use", "share", "n", "n_denom"]],
             P,
+            scope=scope,
         )
     )
 
@@ -179,8 +394,10 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
         g, "dim3_code", levels, by="use", by_order=rows, keep=("Surrogate endpoint",)
     )
     colors = {**ALIGNMENT_COLORS, "methods_for_causal": pal["other"]}
-    dark = {"causal_clinical"}
+    dark = {"causal_clinical"} | (BRAND_EVIDENCE_DARK if ALIGNMENT_COLORS["correlational"] == BRAND_EVIDENCE["correlational"] else set())
     n_row = s2.drop_duplicates("use").set_index("use")["n_denom"]
+    rows = [u for u in rows if n_row.get(u, 0) > 0]  # e.g. a code the run's rubric lacked
+    s2 = s2[s2["use"].isin(rows)]
     labels = [
         f"{u} ({n_row[u]} grants)" if n_row[u] < br.MIN_DENOM else u for u in rows
     ]
@@ -237,12 +454,15 @@ def summary_figures(P: pd.DataFrame, order, sc, pal: dict) -> list[dict]:
             title2,
             d[["use", "level", "dim3_code", "share", "n", "n_denom"]],
             P,
+            scope=scope,
         )
     )
     return out
 
 
-def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) -> dict:
+def _summary_entry(
+    fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame, scope: str = "12 institutes"
+) -> dict:
     d = data.copy()
     d.insert(0, "figure", fid)
     n = int(P["unit"].nunique())
@@ -250,7 +470,7 @@ def _summary_entry(fid: str, title: str, data: pd.DataFrame, P: pd.DataFrame) ->
         "figure": fid,
         "file": f"{fid}.png",
         "title": title,
-        "subtitle": SOURCE,
+        "subtitle": SOURCE.format(scope=scope),
         "n": n,
         "n_text": f"{n:,} biomarker-research grant-periods",
         "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn",
@@ -373,8 +593,18 @@ def main(run: str) -> None:
     ramp = sc.charts.SEQUENTIAL_BLUE
 
     order = br.rubric_order()
-    order[1] = [c for c in order[1] if c not in NEW_CODES]
-    T = br.build_tables(root, run, sc)
+    unit_design = gr.RUNS[run].get("design") == "unit_sample"
+    # Presentation is the same for every run: brand palette, plain names for the
+    # rubric's families, institute abbreviations, title-only images.
+    plain_family_labels()
+    pal = brand_colors(pal)
+    ramp = BRAND_RAMP
+    if unit_design:  # one grade per sampled grant, all institutes, current rubric
+        br.POOLED = "All 13 institutes"
+        T = ut.build_tables(root, run, sc)
+    else:
+        order[1] = [c for c in order[1] if c not in NEW_CODES]
+        T = br.build_tables(root, run, sc)
     R, G = T["records"], T["grant_periods"]
     P = G[G["past_step0"]]
     inst = [i for i in pal["institutes"] if i in set(G["institute"])]
@@ -382,6 +612,11 @@ def main(run: str) -> None:
         sc.charts.IC_CODE_TO_NAME[c]: sc.charts.IC_LABELS[c]
         for c in sc.charts.PILOT_ICS
     }
+    if True:  # abbreviation only, e.g. "NCI", not "NCI (Cancer)"
+        inst_labels = {k: v.split(" (")[0] for k, v in inst_labels.items()}
+    if unit_design and "ES" in set(G["institute"]):  # set B adds NIEHS (no chart name)
+        inst_labels["ES"] = "NIEHS"
+        inst = [*inst, "ES"]
     cat = {c: pal[c] for c in ("Clinical", "Research")}
     figs = {
         f["id"]: f
@@ -395,6 +630,11 @@ def main(run: str) -> None:
         f"A grant-period is a grant (or a sub-project of a multi-component grant) in one "
         f"{br.BIN_YEARS}-fiscal-year period. Weighted estimates from a graded sample, {k} NIH institutes, {span}."
     )
+    if unit_design:
+        unit = (
+            "Unit: a grant, or a sub-project of a multi-component grant, graded once on its most "
+            f"recent usable abstract. Weighted estimates from a stratified 20% sample of grants, 13 NIH institutes (the 12 pilot institutes and NIEHS), {span}."
+        )
     step0_colors = {
         br.BIOMARKER: ramp[-2],
         "disease_non_biomarker": ramp[2],
@@ -407,7 +647,13 @@ def main(run: str) -> None:
     out: list[dict] = []
 
     def save(fid, chart, title, subtitle, n, n_text, source, width_chars=110):
-        chart = retitle(chart, title, subtitle, width_chars)
+        if unit_design:
+            title, subtitle, n_text = (unit_words(x) for x in (title, subtitle, n_text))
+        title, subtitle = (no_pool(x) for x in (title, subtitle))
+        title = UNIT_TITLES.get(fid, title)
+        # title only on the image; the subtitle becomes the caption under the
+        # figure (figures.json "subtitle")
+        chart = retitle(chart, title, "", width_chars)
         br.chart_png(chart, OUT / f"{fid}.png")
         data = drawn(chart)
         if "usd" in data and not data["usd"].any():  # share figures: no dollars
@@ -456,6 +702,7 @@ def main(run: str) -> None:
     parts[0]["institute"] = br.POOLED
     t = pd.concat(parts, ignore_index=True)
     t["share"] = t["usd_share"].where(~t["small"])
+    t["n_denom"] = t.groupby("institute")["n"].transform("sum")  # graded grants with a cost
     total = float(C["weight"].mul(C["dollars"].fillna(0)).sum())
     n_rec = int((C["dollars"].fillna(0) > 0).sum())
     chart = br.stacked_bars(
@@ -467,6 +714,7 @@ def main(run: str) -> None:
         {br.BIOMARKER},
         "",
         "",
+        row_n=True,
     )
     save(
         "A2_screening_dollars",
@@ -508,7 +756,7 @@ def main(run: str) -> None:
         "",
         "",
         pal["core"],
-        panel_labels={br.POOLED: f"All {k} institutes"},
+        panel_labels={br.POOLED: br.POOLED if unit_design else f"All {k} institutes"},
         columns=1,
         panel_width=420,
     )
@@ -607,8 +855,30 @@ def main(run: str) -> None:
             f"report figure {rid}, retitled",
         )
 
-    out.extend(keyword_figures(root, sc, pal))
-    out.extend(summary_figures(P, order, sc, pal))
+    # keyword figures live with analysis/biomarker-screening (appendix), not here
+    scope = "13 institutes" if unit_design else f"{k} institutes"
+    out.extend(summary_figures(P, order, sc, pal, scope))
+    out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
+    out.append(use_by_institute_bars(P, inst_labels, unit_name="grants" if unit_design else "grant-periods"))
+    if unit_design:
+        # S0 graded line: per institute, Luna's and Astra's dollar shares
+        # combined by inverse variance, times that institute's yearly spending
+        combined = ut.ivw_combine(
+            {
+                "luna": ut.ratio_share(T["records"]),
+                "astra": ut.ratio_share(br.build_tables(root, "astra_pilot", sc)["records"]),
+            }
+        )
+        y = ut.ivw_spending(root, combined)
+        y.attrs["combined"] = combined
+        out.insert(0, spending_figure(y))
+        for o in out:
+            o["n_text"] = unit_words(o["n_text"])
+    if True:  # 1 and 3 repeat S1 and S2
+        drop = DUPLICATES | OMIT_UNIT
+        for o in [o for o in out if o["figure"] in drop]:
+            (OUT / o["file"]).unlink(missing_ok=True)
+        out = [o for o in out if o["figure"] not in drop]
 
     data = pd.concat([o.pop("data") for o in out], ignore_index=True)
     keepcols = [
@@ -661,5 +931,8 @@ def main(run: str) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", default="astra_pilot", help="key in grading_report.RUNS")
+    ap.add_argument("--out", type=Path, default=OUT, help="output folder")
+    a = ap.parse_args()
+    OUT = a.out.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
-    main(ap.parse_args().run)
+    main(a.run)
