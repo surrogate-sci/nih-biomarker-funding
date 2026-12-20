@@ -162,8 +162,8 @@ class TestCodeEnums(unittest.TestCase):
     """Verify code enum sets match RUBRIC.md counts."""
 
     def test_dim1_count(self):
-        """Dimension 1 has exactly 23 codes (incl. assay_technology_unspecified, biomarker_undecided)."""
-        self.assertEqual(len(VALID_DIM1), 23)
+        """Dimension 1 has exactly 25 codes (incl. assay_technology_unspecified, biomarker_undecided)."""
+        self.assertEqual(len(VALID_DIM1), 25)
         self.assertIn("assay_technology_unspecified", VALID_DIM1)
 
     def test_dim2_count(self):
@@ -190,6 +190,8 @@ class TestCodeEnums(unittest.TestCase):
         """Spot-check that well-known codes are present in each dimension."""
         self.assertIn("diagnostic", VALID_DIM1)
         self.assertIn("surrogate_endpoint", VALID_DIM1)
+        self.assertIn("surrogate_intermediate", VALID_DIM1)
+        self.assertIn("surrogate_candidate", VALID_DIM1)
         self.assertIn("methods_causal", VALID_DIM1)
         self.assertIn("experimental_rct", VALID_DIM2)
         self.assertIn("observational_cohort", VALID_DIM2)
