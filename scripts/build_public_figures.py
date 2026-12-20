@@ -12,10 +12,11 @@ weights, units, labels, colours and chart functions. What changes:
 - a code the grading run's rubric did not have yet (``NEW_CODES``) is left
   out of the figures, since the grader could not assign it.
 
-Main figures 1-8 are, in reading order: intended use; intended use x
-design; intended use x evidence; design x evidence; surrogate endpoint; and
-intended use, design and evidence by institute. A1-A2 (appendix) are the
-screening outcome in grant-periods and in dollars. Figure 1 is the
+Report figures 1-8 are: intended use; intended use x design; intended use x
+evidence; design x evidence; surrogate endpoint; and intended use, design and
+evidence by institute. A1-A2 are the screening outcome in grant-periods and in
+dollars. Which figures are main and which appendix, and their reading order,
+is set by MAIN and APPENDIX. Figure 1 is the
 all-institutes column of the report's intended-use-by-institute table; A2 has
 no report figure and is drawn from the report's ``dollar_table`` and
 ``stacked_bars``. Writes one PNG per figure, all FIG_PX wide with the same font
@@ -956,7 +957,7 @@ def main(run: str) -> None:
     global YEARS
     YEARS = gr.RUNS[run].get("years", YEARS)
     # Presentation is the same for every run: brand palette, plain names for the
-    # rubric's families, institute abbreviations, title-only images.
+    # rubric's families and institutes, title-only images.
     plain_family_labels()
     pal = brand_colors(pal)
     ramp = BRAND_RAMP
@@ -1278,23 +1279,24 @@ def main(run: str) -> None:
         f"Each bar is one institute's biomarker-research {uw} and sums to 100%; "
         f"n is the graded {uw} in the bar."
     )
-    levels = (
-        "Evidence runs from weakest (warm colours, left) to strongest (cool colours, right); "
-        f"{br.label(br.DIM3_UNRANKED[0]).lower()} (grey) is not ranked."
-    )
+    levels = d3_note  # the figure's own wording for Dimension 3
     caps = {
         "S1_intended_use": (
             f"Share of the {n_bio:,} {uw} graded as biomarker research with each intended use. "
-            f"Assay technology with no stated use counts in the total but is not drawn. {wtd}"
+            f"“{br.label(NOT_DRAWN)}” counts in the total but is not drawn. {wtd}"
         ),
-        "S2_use_by_alignment": f"{row_def} {levels} {wtd}",
+        "S2_use_by_alignment": (
+            f"Each row is the biomarker-research {uw} with one intended use and sums to 100%. {levels} {wtd}"
+        ),
         "6_intended_use_by_institute": (
             f"Share of each institute's biomarker-research {uw} with each intended use. In each panel "
             f"the top bar is all {k} institutes together and the darker bar the highest institute; uses "
             f"under 5% overall are not drawn. {wtd}"
         ),
         "7_design_by_institute": f"{bar_def} {wtd}",
-        "8_evidence_by_institute": f"{bar_def} {levels} {wtd}",
+        "8_evidence_by_institute": (
+            f"Each bar is one institute's biomarker-research {uw} and sums to 100%. {levels} {wtd}"
+        ),
         "2_intended_use_by_design": (
             f"{row_def} Rows run from the most to the least common use; surrogate endpoint rests on few grants. {wtd}"
         ),
