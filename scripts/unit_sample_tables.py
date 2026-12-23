@@ -57,13 +57,18 @@ def record_costs(corpus: pd.DataFrame) -> pd.Series:
     c["app"] = c["APPLICATION_ID"].astype(str)
     sub = c["IS_SUBPROJECT"].astype(str).str.lower() == "true"
     own = c["OWN_UNIT"].astype(str).str.lower() == "true"
-    parent = c["PARENT_APPLICATION_IDS"].astype(str).str.split(";").str[0]
+    parent = c["PARENT_APPLICATION_IDS"].fillna("").astype(str).str.split(";").str[0]
     parent_in = parent.isin(set(c["app"]))
     sub_cost = pd.to_numeric(c["TOTAL_COST_SUB_PROJECT"], errors="coerce").fillna(0)
     cost = pd.to_numeric(c["TOTAL_COST"], errors="coerce").fillna(0)
     shed = sub_cost[sub & own & parent_in].groupby(parent[sub & own & parent_in]).sum()
     cost = (cost - c["app"].map(shed).fillna(0)).clip(lower=0)
     return cost.where(~sub, np.where(own | ~parent_in, sub_cost, 0.0))
+
+
+def screened_records(corpus: pd.DataFrame) -> pd.DataFrame:
+    """One row per screening unit: the record whose abstract the screen reads."""
+    return corpus[corpus["SCREEN_ABSTRACT"].astype(str).str.lower() == "true"].copy()
 
 
 def screen_labels(root: Path, spec: dict) -> pd.Series:
@@ -94,24 +99,27 @@ def full_rubric_grades(root: Path, run: str) -> pd.DataFrame:
 def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     root = Path(root)
     spec = {**gr.RUNS[run], "key": run}
-    corpus = pd.read_csv(
-        root / CORPUS,
-        usecols=[
-            "APPLICATION_ID", "FY", "ADMINISTERING_IC", "CORE_PROJECT_NUM",
-            "NIH_SPENDING_CATS", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
-            "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
-            "SCREEN_UNIT_ID", "SCREEN_ABSTRACT",
-        ],
-        low_memory=False,
-    )
+    cols = [
+        "APPLICATION_ID", "FY", "ADMINISTERING_IC", "CORE_PROJECT_NUM",
+        "NIH_SPENDING_CATS", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
+        "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
+        "SCREEN_UNIT_ID", "SCREEN_ABSTRACT",
+    ]
+    corpus = pd.read_csv(root / spec.get("corpus", CORPUS), usecols=cols, low_memory=False)
     dollars = unit_dollars(corpus)
-    units = corpus[corpus["SCREEN_ABSTRACT"].astype(str).str.lower() == "true"].copy()
+    units = screened_records(corpus)
+    if spec.get("base_corpus"):
+        # A unit already in the base pool keeps the screened record (and so the
+        # stratum) it was sampled under; units new in the extension use theirs.
+        base = screened_records(pd.read_csv(root / spec["base_corpus"], usecols=cols, low_memory=False))
+        units = pd.concat([base, units[~units["SCREEN_UNIT_ID"].isin(base["SCREEN_UNIT_ID"])]])
     units["ic"] = units["ADMINISTERING_IC"].astype(str).str.strip()
     units["fy"] = units["FY"].astype(int)
     units = units[units["ic"].isin(INSTITUTES)]
     pools = units.groupby(["ic", "fy"]).size().rename("pool").reset_index()
 
-    queue = pd.DataFrame(json.loads(x) for x in (root / spec["queue"]).open())
+    queues = spec["queue"] if isinstance(spec["queue"], list) else [spec["queue"]]
+    queue = pd.DataFrame(json.loads(x) for q in queues for x in (root / q).open())
     queue = queue.rename(columns={"application_id": "app_id"}).astype({"app_id": str})
     u = units.assign(app_id=units["APPLICATION_ID"].astype(str))
     g = queue[["app_id"]].merge(u, on="app_id", how="inner", validate="1:1")
@@ -277,12 +285,59 @@ def ivw_combine(tables: dict[str, pd.DataFrame], method: str = "fixed") -> pd.Da
     return pd.DataFrame(rows)
 
 
-def ivw_spending(root: Path, combined: pd.DataFrame) -> pd.DataFrame:
+# Explicit phrases searched in titles and abstracts (plurals and "end point" included).
+SURROGATE_TEXT = r"surrogate (?:end ?points?|markers?|biomarkers?)"
+# Years where NIH's keyword field (PROJECT_TERMS) cannot find surrogate-endpoint
+# grants, checked against the raw ExPORTER project files for the 13 institutes:
+# FY2004-2005 no record lists the term; FY2006 the field is empty; FY2013 and
+# FY2018 it is filled for about a third of records. Those years rest mostly on
+# the title/abstract search and are not comparable with the others.
+KEYWORD_FIELD_GAP_YEARS = (2004, 2005, 2006, 2013, 2018)
+
+
+def surrogate_census(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
+    """Corpus records of grants that mention a surrogate endpoint: NIH's keyword
+    field (``MATCHED_TERMS`` has "surrogate endpoint", the curated match) or an
+    explicit phrase in the record's title or abstract (``SURROGATE_TEXT``)."""
+    c = pd.read_csv(
+        Path(root) / corpus,
+        usecols=["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_UNIT_ID", "SCREEN_ABSTRACT",
+                 "MATCHED_TERMS", "ABSTRACT_TEXT", "PROJECT_TITLE", "TOTAL_COST",
+                 "TOTAL_COST_SUB_PROJECT", "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS"],
+        low_memory=False,
+    )
+    c["cost"] = record_costs(c).to_numpy()  # on the whole corpus, so sub-project dollars are not double counted
+    text = (c["PROJECT_TITLE"].fillna("") + " " + c["ABSTRACT_TEXT"].fillna("")).str.lower()
+    c["by_keyword"] = c["MATCHED_TERMS"].fillna("").str.contains("surrogate endpoint")
+    c["by_text"] = text.str.contains(SURROGATE_TEXT)
+    return c[c["by_keyword"] | c["by_text"]]
+
+
+def surrogate_keyword_grants(root: Path, corpus: str = CORPUS) -> pd.DataFrame:
+    """Per fiscal year, unique grants (screening units) in the surrogate census
+    (``surrogate_census``); ``gap_year`` marks KEYWORD_FIELD_GAP_YEARS."""
+    c = surrogate_census(root, corpus)
+    years = range(2004, int(c["FY"].max()) + 1)
+    out = pd.DataFrame(
+        {
+            "grants": c.groupby("FY")["SCREEN_UNIT_ID"].nunique(),
+            "dollars": c.groupby("FY")["cost"].sum(),
+        }
+    ).reindex(years, fill_value=0)
+    out = out.rename_axis("FY").reset_index()
+    out["grants"] = out["grants"].astype(int)
+    out["gap_year"] = out["FY"].isin(KEYWORD_FIELD_GAP_YEARS)
+    out.attrs["grants_ever"] = int(c["SCREEN_UNIT_ID"].nunique())
+    out.attrs["dollars_total"] = float(c["cost"].sum())
+    return out
+
+
+def ivw_spending(root: Path, combined: pd.DataFrame, corpus: str = CORPUS) -> pd.DataFrame:
     """Per fiscal year: dollars of core-term grants (lower bound) and the
     estimate for biomarker research, sum over institutes of the institute's
     combined share times its spending on screened grants that year."""
     c = pd.read_csv(
-        Path(root) / CORPUS,
+        Path(root) / corpus,
         usecols=[
             "APPLICATION_ID", "FY", "TOTAL_COST", "TOTAL_COST_SUB_PROJECT",
             "IS_SUBPROJECT", "OWN_UNIT", "PARENT_APPLICATION_IDS",
