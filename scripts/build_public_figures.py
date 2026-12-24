@@ -1,7 +1,9 @@
 """Static PNGs of NIH biomarker report figures for the public project page.
 
 Ports figures of ``analysis/biomarker_report.qmd`` (functions in
-``scripts/biomarker_report.py``) to ``analysis/public-page/``: same tables,
+``scripts/biomarker_report.py``) to the folder given by ``--out``, one folder
+per figure set under ``analysis/figures/`` (for example
+``analysis/figures/dec-26-luna``): same tables,
 weights, units, labels, colours and chart functions. What changes:
 
 - titles name what a figure shows (the report's headlines state findings);
@@ -51,7 +53,7 @@ from scripts import biomarker_report as br  # noqa: E402
 from scripts import grading_report as gr  # noqa: E402
 from scripts import unit_sample_tables as ut  # noqa: E402
 
-OUT = REPO / "analysis" / "public-page"
+OUT = REPO / "analysis" / "figures"  # main() replaces it with --out; there is no default set
 # Dimension 1 codes added to RUBRIC.md after the December 4 pilot was graded.
 NEW_CODES = {"biomarker_undecided"}
 # Public name of Dimension 3 (Manjari, 2026-12-16); its level names are unchanged.
@@ -1467,7 +1469,7 @@ def main(run: str) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", default="astra_pilot", help="key in grading_report.RUNS")
-    ap.add_argument("--out", type=Path, default=OUT, help="output folder")
+    ap.add_argument("--out", type=Path, required=True, help="figure-set folder, e.g. analysis/figures/dec-26-luna")
     a = ap.parse_args()
     OUT = a.out.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
