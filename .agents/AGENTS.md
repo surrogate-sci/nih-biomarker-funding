@@ -18,7 +18,7 @@ using a custom rubric extending FDA-NIH BEST.
 
 - `scripts/`: all pipeline scripts (filtering, grading, calibration, analysis)
 - `data/`: gitignored dataset cache; tracked exceptions: `RUBRIC.md`, `filtered/SUMMARY.md`, calibration files
-- `data/RUBRIC.md`: 17 Dim1 (biomarker use) + 10 Dim2 (research design) + 5 Dim3 (evidence strength) codes
+- `data/RUBRIC.md`: 21 intended uses plus 2 Step 0 exits (Dim1), 10 research designs (Dim2), 5 evidence levels (Dim3); never grouped (see AGENTS.md Rules)
 - `docs/plans/`: design documents and implementation plans
 - `_archive/`: old skill directories (do not use)
 

@@ -89,31 +89,9 @@ def dim1_use_codes(order: dict[int, list[str]]) -> list[str]:
     return [c for c in order[1] if c not in gr.NULL_DIM23]
 
 
-def code_families(codes: list[str]) -> dict[str, str]:
-    """Code -> family, from the code names RUBRIC.md gives.
-
-    RUBRIC.md has no family headings inside a dimension, so the only grouping
-    it carries is the shared first word of its code names (``prognostic_risk``,
-    ``prognostic_efficacy``, ...). Codes whose first word is shared by two or
-    more codes of the dimension form the family ``<word>_*``; every other code
-    is its own family, under its own name.
-    """
-    first = [c.split("_")[0] for c in codes]
-    return {c: (f"{w}_*" if first.count(w) > 1 else c) for c, w in zip(codes, first)}
-
-
-def family_order(codes: list[str], families: dict[str, str]) -> list[str]:
-    """Families in the order their first code appears in RUBRIC.md."""
-    return list(dict.fromkeys(families[c] for c in codes))
-
-
-def family_table(codes: list[str], families: dict[str, str]) -> pd.DataFrame:
-    """The mapping as a small table: one row per family, with its codes."""
-    rows = [
-        (f, ", ".join(c for c in codes if families[c] == f))
-        for f in family_order(codes, families)
-    ]
-    return pd.DataFrame(rows, columns=["family", "codes"])
+# Rubric categories are never grouped by name. Every table and figure uses the
+# categories RUBRIC.md lists, one by one (AGENTS.md, "Categories are
+# scientific content").
 
 
 # Dimension 3 is read weak -> strong (Manjari, 2026-12-10) in RUBRIC.md's
@@ -637,38 +615,24 @@ def paired_counts(
     dim: str,
     identical: bool,
     order: list[str],
-    groups: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """Paired contingency table of one dimension's primary codes.
 
     Rows are the grade in the earlier fiscal year, columns the grade in the
     later one (not symmetrised). pairs: ``grading_pairs`` output, restricted
     here to the dimension's pairs (``dimension_pairs``) with an identical or
-    a changed abstract. ``groups`` maps
-    codes to families when the table is to be collapsed. Returns every
+    a changed abstract. Returns every
     (earlier, later) combination of ``order`` with ``n`` (pairs).
     """
     p = dimension_pairs(pairs, dim)
     p = p[p["same_abstract"] == identical]
     a, b = p[f"{dim}_a"], p[f"{dim}_b"]
-    if groups:
-        a, b = a.map(groups).fillna(a), b.map(groups).fillna(b)
     missing = (set(a) | set(b)) - set(order)
     if missing:
         raise ValueError(f"codes not in order: {sorted(missing)}")
     n = pd.crosstab(a, b).reindex(index=order, columns=order, fill_value=0)
     out = n.rename_axis(index="earlier", columns="later").stack().rename("n")
     return out.reset_index()
-
-
-def add_families(grants: pd.DataFrame, order: dict[int, list[str]]) -> pd.DataFrame:
-    """Add ``dim1_family`` and ``dim2_family`` (empty where there is no code)."""
-    g = grants.copy()
-    g["dim1_family"] = (
-        g["dim1_primary"].map(code_families(dim1_use_codes(order))).fillna("")
-    )
-    g["dim2_family"] = g["dim2_primary"].map(code_families(order[2])).fillna("")
-    return g
 
 
 LINK_COLUMNS = ["app_id", "core", "fy", "subproject_id", "abstract_key"]
@@ -870,12 +834,12 @@ def screening_funnel(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# Labels: one map from rubric code (or family) to a plain-English label
+# Labels: one map from rubric code to a plain-English label
 # ---------------------------------------------------------------------------
 
 # Kept close to RUBRIC.md's own code names and Step 0 wording; they add no
 # meaning. Raw codes stay in every figure's hover. A test checks that every
-# rubric code and family has a label.
+# rubric code has a label.
 LABELS = {
     # Step 0 (RUBRIC.md "Step 0" wording)
     BIOMARKER: "Biomarker research",
@@ -920,42 +884,25 @@ LABELS = {
     "causal_preclinical": "Causal, preclinical",
     "causal_clinical": "Causal, clinical",
     "methods_for_causal": "Methods for causal validation",
-    # Families (shared first word of the code names)
-    "prognostic_*": "Prognostic (3 codes)",
-    "predictive_*": "Predictive (3 codes)",
-    "stratification_*": "Stratification (3 codes)",
-    "methods_*": "Methods (2 codes)",
-    "observational_*": "Observational (6 codes)",
-    "experimental_*": "Experimental (3 codes)",
 }
 
 
 def label(code: str) -> str:
-    """Plain-English label of a code or family (the code itself if unknown)."""
+    """Plain-English label of a rubric code (the code itself if unknown)."""
     return LABELS.get(code, code)
 
 
 def label_table(order: dict[int, list[str]]) -> pd.DataFrame:
-    """The label map as a table: rubric code (or family) -> label in the figures."""
+    """The label map as a table: rubric code -> label in the figures."""
     d1, d2 = dim1_use_codes(order), order[2]
     groups = [
         ("Step 0", STEP0_ORDER),
         ("Dimension 1", d1),
         ("Dimension 2", d2),
         ("Dimension 3", dim3_order(order)),
-        (
-            "Code family",
-            sorted(
-                {
-                    f
-                    for f in {**code_families(d1), **code_families(d2)}.values()
-                    if f.endswith("*")
-                }
-            ),
-        ),
     ]
     rows = [(g, c, label(c)) for g, codes in groups for c in codes]
-    return pd.DataFrame(rows, columns=["Where", "Rubric code", "Label in the figures"])
+    return pd.DataFrame(rows, columns=["Where", "Rubric category", "Label in the figures"])
 
 
 def pct(v: float) -> str:
@@ -1088,7 +1035,7 @@ N_COLUMN = "Grant-periods (n)"
 # Okabe-Ito colours of analysis/biomarker-screening/charts.py. Checked with
 # the dataviz skill's validate_palette.js in drawn order (CVD and
 # normal-vision separation PASS); grey is charts.py's "Other" and marks the
-# level or family that is not part of the ranking.
+# level that is not part of the ranking.
 GREY = "#BBBBBB"
 EVIDENCE_COLORS = {  # Dimension 3, weak to strong: warm to cool
     "correlational": "#D55E00",
@@ -1098,12 +1045,6 @@ EVIDENCE_COLORS = {  # Dimension 3, weak to strong: warm to cool
     "methods_for_causal": GREY,
 }
 EVIDENCE_DARK = {"causal_clinical"}  # fills that take white text
-DESIGN_COLORS = {  # Dimension 2 families
-    "observational_*": "#009E73",
-    "experimental_*": "#882255",
-    "methods_secondary_analysis": GREY,
-}
-DESIGN_DARK = {"experimental_*"}
 
 
 def _alt():
@@ -1250,7 +1191,7 @@ def stacked_bars(
             tooltip=[
                 alt.Tooltip("row:N", title=hover[0]),
                 alt.Tooltip("seg:N", title=hover[1]),
-                alt.Tooltip(f"{code}:N", title="Rubric code"),
+                alt.Tooltip(f"{code}:N", title="Rubric category"),
                 alt.Tooltip("share_text:N", title="Weighted share"),
                 alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
                 alt.Tooltip(
@@ -1304,7 +1245,7 @@ def bar_multiples(
     panel_labels: dict[str, str] | None = None,
     row_labels: dict[str, str] | None = None,
     bold_row: str | None = None,
-    hover: tuple[str, str] = ("Code", "Institute"),
+    hover: tuple[str, str] = ("Category", "Institute"),
     columns: int = 4,
     panel_width: int = 140,
 ):
@@ -1353,7 +1294,7 @@ def bar_multiples(
     )
     tip = [
         alt.Tooltip("p:N", title=hover[0]),
-        alt.Tooltip(f"{panel}:N", title=f"{hover[0]} (rubric code)"),
+        alt.Tooltip(f"{panel}:N", title=f"{hover[0]} (rubric category)"),
         alt.Tooltip("r:N", title=hover[1]),
         alt.Tooltip(
             "hover:N", title="Estimated dollars" if money else "Weighted share"
@@ -1567,9 +1508,9 @@ def heat_table(
         ),
         tooltip=[
             alt.Tooltip("r:N", title=hover[0]),
-            alt.Tooltip(f"{row}:N", title=f"{hover[0]} (rubric code)"),
+            alt.Tooltip(f"{row}:N", title=f"{hover[0]} (rubric category)"),
             alt.Tooltip("c:N", title=hover[1]),
-            alt.Tooltip(f"{col}:N", title=f"{hover[1]} (rubric code)"),
+            alt.Tooltip(f"{col}:N", title=f"{hover[1]} (rubric category)"),
             alt.Tooltip(
                 "hover:N", title="Estimated dollars" if money else "Weighted share"
             ),
@@ -1692,9 +1633,9 @@ def paired_table(
     stops = [SURFACE, *ramp]
     tip = [
         alt.Tooltip("r:N", title="Grade in the earlier fiscal year"),
-        alt.Tooltip("earlier:N", title="Earlier grade (rubric code)"),
+        alt.Tooltip("earlier:N", title="Earlier grade (rubric category)"),
         alt.Tooltip("c:N", title="Grade in the later fiscal year"),
-        alt.Tooltip("later:N", title="Later grade (rubric code)"),
+        alt.Tooltip("later:N", title="Later grade (rubric category)"),
         alt.Tooltip("n:Q", title="Pairs of gradings", format=","),
         alt.Tooltip("same:N", title="The two gradings carry"),
     ]
@@ -1742,39 +1683,36 @@ def paired_table(
 
 
 def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str]):
-    """Paired tables for the report's notes: Step 0 and Dimension 1 families.
+    """Paired tables for the report's notes: Step 0 and Dimension 1.
 
     pairs: ``grading_pairs`` output. One table per dimension and pair type
     (identical abstract, changed abstract), as {id, chart, notes}. The
     Step 0 tables (screening) hold every pair; the Dimension 1 tables hold
-    the pairs screened in at both gradings, collapsed to families.
+    the pairs screened in at both gradings, one row and column per code.
     """
     exits = [c for c in LABELS if c in gr.NULL_DIM23]
     use = dim1_use_codes(order)
-    fam = code_families(use)
     specs = [
         (
             "step0",
             "Screening (Step 0) outcome",
             [BIOMARKER, *exits],
-            None,
             (150, 34),
             0,
         ),
         (
             "dim1",
-            "Dimension 1 primary code, grouped into families",
-            family_order(use, fam),
-            fam,
-            (38, 26),
+            "Dimension 1 primary grade",
+            use,
+            (30, 24),
             -90,
         ),
     ]
     wrap = {"disease_non_biomarker": "Disease research without | a biomarker component"}
     out = []
-    for dim, what, codes, groups, cell, angle in specs:
+    for dim, what, codes, cell, angle in specs:
         for identical, tag in ((True, "identical"), (False, "changed")):
-            t = paired_counts(pairs, dim, identical, codes, groups)
+            t = paired_counts(pairs, dim, identical, codes)
             chart = paired_table(
                 t,
                 codes,
@@ -1791,7 +1729,7 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
                 "Unit: a pair of gradings of the same grant, or of the same sub-project, in two fiscal years. "
                 "Rows are the grade in the earlier fiscal year, columns the grade in the later one. The last "
                 "row and column are totals. Empty cells are zero. "
-                "Raw counts, not weighted. Hover over a cell for the rubric codes."
+                "Raw counts, not weighted. Hover over a cell for the rubric categories."
             )
             out.append({"id": f"pairs_{dim}_{tag}", "chart": chart, "notes": notes})
     return out
@@ -1883,7 +1821,7 @@ def line_multiples(
             base.mark_point(size=34, color=color, opacity=1, strokeWidth=1.6).encode(
                 fill=alt.Fill("dot:N", scale=None),
                 tooltip=[
-                    alt.Tooltip(f"{panel}:N", title="Rubric code / institute"),
+                    alt.Tooltip(f"{panel}:N", title="Rubric category / institute"),
                     alt.Tooltip("years:N", title="Fiscal years"),
                     alt.Tooltip("text:N", title="Weighted share"),
                     alt.Tooltip(
@@ -2002,7 +1940,7 @@ def amount_bars(
         x=x,
         tooltip=[
             alt.Tooltip("r:N", title="Intended use"),
-            alt.Tooltip(f"{code}:N", title="Rubric code"),
+            alt.Tooltip(f"{code}:N", title="Rubric category"),
             alt.Tooltip("hover:N", title="Estimated dollars"),
             alt.Tooltip("share_text:N", title="Share of the dollars shown"),
             alt.Tooltip("n:Q", title="Graded award-years (raw n)", format=","),
@@ -2069,7 +2007,7 @@ def grouped_bars(
             tooltip=[
                 alt.Tooltip(f"{by}:N", title="Grant category"),
                 alt.Tooltip("r:N", title=name),
-                alt.Tooltip(f"{code}:N", title="Rubric code"),
+                alt.Tooltip(f"{code}:N", title="Rubric category"),
                 alt.Tooltip("text:N", title="Weighted share"),
                 alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
                 alt.Tooltip(
@@ -2112,15 +2050,15 @@ def _years(period: str) -> str:
 def unit_tables(
     records: pd.DataFrame, pool: pd.DataFrame, order: dict[int, list[str]]
 ) -> dict[str, pd.DataFrame]:
-    """The two tables the figures read, with code families added.
+    """The two tables the figures read.
 
     records: one row per sampled record (dollar figures; unit award-year).
     grant_periods: ``grant_period_rows`` (counts and shares; unit the grant
     in a fiscal-year period).
     """
     return {
-        "records": add_families(records, order),
-        "grant_periods": add_families(grant_period_rows(records, pool), order),
+        "records": records,
+        "grant_periods": grant_period_rows(records, pool),
     }
 
 
@@ -2187,8 +2125,6 @@ def build_figures(
     p0, pa, p1 = periods[0], periods[a], periods[-1]
     d1 = dim1_use_codes(order)
     d2, d3 = order[2], dim3_order(order)
-    fam1, fam2 = code_families(d1), code_families(d2)
-    f1, f2 = family_order(d1, fam1), family_order(d2, fam2)
     cats = list(category_colors)
     col_short = {POOLED: "All" if POOLED == "All institutes" else f"All {k}"}
     row_full = {**institute_labels, POOLED: POOLED}
@@ -2205,7 +2141,7 @@ def build_figures(
     )
     base_c = f"Weighted share of the {n_c} graded grant-periods (keyword-matched grants, {k} NIH institutes, {span})."
     base_p = f"Weighted share of the {n_p} grant-periods graded as biomarker research ({k} NIH institutes, {span})."
-    hover = "Hover for rubric codes and raw counts."
+    hover = "Hover for rubric categories and raw counts."
     d3_note = (
         "Evidence strength runs weak to strong, left to right, warm to cool colours; "
         f"“{label(DIM3_UNRANKED[0])}” (grey) is not ranked."
@@ -2285,7 +2221,7 @@ def build_figures(
         f"The values of {_years(pa)} and {_years(p1)} are printed. {early} {hover}",
     )
 
-    # 3. Intended use by institute: small multiples, one panel per family ----
+    # 3. Intended use by institute: small multiples, one panel per use -------
     def use_by_institute(fid, section, code, codes, what, title):
         t = share_table(P, code, codes, by="institute", by_order=inst, pooled=True)
         add(
@@ -2302,20 +2238,20 @@ def build_figures(
                 ramp,
                 col_labels=col_short,
                 bold_col=POOLED,
-                hover=("Code", "Institute"),
+                hover=("Category", "Institute"),
             ),
             f"A lookup table of the {what}. Read down a column to see how one institute's grant-periods split; "
             f"read across a row to compare institutes. {hover}",
         )
 
-    t = share_table(P, "dim1_family", f1, by="institute", by_order=inst, pooled=True)
+    t = share_table(P, "dim1_primary", d1, by="institute", by_order=inst, pooled=True)
     add(
         "dim1_by_institute",
         "dim1",
         bar_multiples(
             t,
-            "dim1_family",
-            f1,
+            "dim1_primary",
+            d1,
             "institute",
             [POOLED, *inst],
             "Intended biomarker use, by institute",
@@ -2357,20 +2293,20 @@ def build_figures(
     dollars_pooled(
         "dim1_dollars",
         "dollars",
-        "dim1_family",
-        f1,
+        "dim1_primary",
+        d1,
         "Estimated dollars to biomarker-research grants, by intended use",
     )
     t = dollar_table(
-        RP, "dim1_family", f1, by="institute", by_order=inst, keep=ALWAYS_SHOWN
+        RP, "dim1_primary", d1, by="institute", by_order=inst, keep=ALWAYS_SHOWN
     )
     add(
         "dim1_dollars_by_institute",
         "dollars",
         bar_multiples(
             t,
-            "dim1_family",
-            f1,
+            "dim1_primary",
+            d1,
             "institute",
             inst,
             "Estimated dollars to biomarker-research grants, by intended use and institute",
@@ -2409,13 +2345,13 @@ def build_figures(
     over_time(
         "dim1_over_time",
         "dim1_time",
-        "dim1_family",
-        f1,
+        "dim1_primary",
+        d1,
         "intended use",
         "Intended biomarker use, by period",
     )
 
-    # 7. Research design by institute: one 100% bar per institute -------------
+    # 9. Evidence by institute: one 100% bar per institute ---------------------
     def by_institute_bars(fid, section, code, codes, colors, dark, title, note):
         t = share_table(P, code, codes, by="institute", by_order=inst, pooled=True)
         add(
@@ -2430,21 +2366,34 @@ def build_figures(
                 dark,
                 title,
                 f"Each bar is one institute's biomarker-research grant-periods and sums to 100%. {base_p}",
-                hover=("Institute", "Code"),
+                hover=("Institute", "Category"),
                 row_n=True,
             ),
             f"{note}n = graded grant-periods in the bar. {hover}",
         )
 
-    by_institute_bars(
+    # Research design: one panel per design, never a stacked bar of merged
+    # designs. All ten designs of RUBRIC.md, in its order, on one scale.
+    t = share_table(P, "dim2_primary", d2, by="institute", by_order=inst, pooled=True)
+    add(
         "dim2_by_institute",
         "dim2",
-        "dim2_family",
-        f2,
-        DESIGN_COLORS,
-        DESIGN_DARK,
-        "Research design, by institute",
-        "",
+        bar_multiples(
+            t,
+            "dim2_primary",
+            d2,
+            "institute",
+            [POOLED, *inst],
+            "Research design, by institute",
+            f"One panel per research design; each bar is the share of an institute's biomarker-research grant-periods "
+            f"with that design. All panels share one scale. {base_p}",
+            core_color,
+            row_labels=col_short,
+            bold_row=POOLED,
+            columns=5,
+            panel_width=118,
+        ),
+        f"An institute's bars across all panels sum to 100%. {hover}",
     )
 
     # 8, 11, 12. One 100% bar per row group ----------------------------------
@@ -2496,17 +2445,26 @@ def build_figures(
             f"shares.{kept_note(t, row)} {hover}",
         )
 
-    matrix(
+    t = share_table(P, "dim2_primary", d2, by="dim1_primary", by_order=d1, keep=ALWAYS_SHOWN)
+    add(
         "dim1_by_dim2",
         "dim2",
-        "dim1_family",
-        f1,
-        "dim2_family",
-        f2,
-        "Research design within each intended biomarker use",
-        "intended use",
-        DESIGN_COLORS,
-        DESIGN_DARK,
+        bar_multiples(
+            t,
+            "dim2_primary",
+            d2,
+            "dim1_primary",
+            d1,
+            "Research design within each intended biomarker use",
+            f"One panel per research design; each bar is the share of the biomarker-research grant-periods with one "
+            f"intended use that have that design. All panels share one scale. {base_p}",
+            core_color,
+            hover=("Research design", "Intended use"),
+            columns=5,
+            panel_width=118,
+        ),
+        f"An intended use's bars across all panels sum to 100%. An intended use with fewer than {MIN_DENOM} graded "
+        f"grant-periods is not shown as shares.{kept_note(t, 'dim1_primary')} {hover}",
     )
 
     # 9-10. Evidence strength -------------------------------------------------
@@ -2531,8 +2489,8 @@ def build_figures(
     matrix(
         "dim1_by_dim3",
         "dim3",
-        "dim1_family",
-        f1,
+        "dim1_primary",
+        d1,
         "dim3_code",
         d3,
         "Evidence strength within each intended biomarker use",
@@ -2557,15 +2515,15 @@ def build_figures(
     panels = [
         (
             "Intended biomarker use (share of biomarker-research grant-periods)",
-            share_table(P, "dim1_family", f1, by="category", by_order=cats),
-            "dim1_family",
-            f1,
+            share_table(P, "dim1_primary", d1, by="category", by_order=cats),
+            "dim1_primary",
+            d1,
         ),
         (
             "Research design (share of biomarker-research grant-periods)",
-            share_table(P, "dim2_family", f2, by="category", by_order=cats),
-            "dim2_family",
-            f2,
+            share_table(P, "dim2_primary", d2, by="category", by_order=cats),
+            "dim2_primary",
+            d2,
         ),
         (
             "Evidence strength, weak to strong (share of biomarker-research grant-periods)",
@@ -2588,14 +2546,14 @@ def build_figures(
         f"{unit_g} Weighted shares. Within a panel each colour sums to 100%. {d3_note} {hover}",
     )
 
-    # Appendix: lookup tables with full codes ---------------------------------
+    # Appendix: lookup tables --------------------------------------------------
     use_by_institute(
         "appendix_dim1_codes",
         "appendix",
         "dim1_primary",
         d1,
         "intended biomarker uses",
-        "Intended biomarker use, full rubric codes, by institute",
+        "Intended biomarker use, by institute (table)",
     )
     use_by_institute(
         "appendix_dim2_codes",
@@ -2603,14 +2561,7 @@ def build_figures(
         "dim2_primary",
         d2,
         "research designs",
-        "Research design, full rubric codes, by institute",
-    )
-    dollars_pooled(
-        "appendix_dim1_code_dollars",
-        "appendix",
-        "dim1_primary",
-        d1,
-        "Estimated dollars by intended use, full rubric codes",
+        "Research design, by institute (table)",
     )
     wrap3 = {
         "experimental_weak": "Experimental, | weak",
@@ -2625,7 +2576,7 @@ def build_figures(
         d1,
         "dim2_primary",
         d2,
-        "Research design within each intended use, full rubric codes",
+        "Research design within each intended use (table)",
         "intended use",
         (52, 26),
         angle=-35,
@@ -2637,21 +2588,9 @@ def build_figures(
         d1,
         "dim3_code",
         d3,
-        "Evidence strength within each intended use, full rubric codes",
+        "Evidence strength within each intended use (table)",
         "intended use",
         (96, 26),
-        wrap3,
-    )
-    table_matrix(
-        "appendix_dim2_family_by_dim3",
-        "appendix",
-        "dim2_family",
-        f2,
-        "dim3_code",
-        d3,
-        "Evidence strength within each research-design family",
-        "research-design family",
-        (96, 28),
         wrap3,
     )
     return figs
