@@ -71,6 +71,31 @@ class TestDesignsAreNeverMerged(unittest.TestCase):
             set(f["panels"]) | set(f["left_out"]), {br.label(d) for d in self.order[2]}
         )
 
+    def test_design_within_use_has_one_panel_per_design(self):
+        g = _grants(self.order)
+        g.loc[g.index[:3], "dim1_primary"] = "surrogate_endpoint"
+        f = bp.by_institute_panels(
+            g,
+            {c: br.label(c) for c in ("diagnostic", "prognostic_risk", "surrogate_endpoint")},
+            "dim2_primary",
+            self.order[2],
+            "2_intended_use_by_design",
+            "t",
+            "research design",
+            rank=False,
+            ncols=5,
+            show_n=True,
+            row_col="dim1_primary",
+            pooled_label="All intended uses",
+            row_n=True,
+            keep=br.ALWAYS_SHOWN,
+        )
+        self.assertEqual(f["panels"], [br.label(d) for d in self.order[2]])
+        # fewer than MIN_DENOM graded: no shares, except the use that is always shown
+        self.assertEqual(set(f["rows_not_shown"]), {br.label("diagnostic"), br.label("prognostic_risk")})
+        shown = f["data"][f["data"]["dim1_primary"] == "surrogate_endpoint"]
+        self.assertAlmostEqual(shown["share"].sum(), 1.0)
+
     def test_no_plain_name_stands_for_a_group(self):
         uses = set(br.dim1_use_codes(self.order))
         self.assertLessEqual(set(bp.PLAIN_USE), uses)  # one rubric category each

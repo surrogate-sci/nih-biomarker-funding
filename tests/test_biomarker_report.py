@@ -694,8 +694,8 @@ class TestLabels(unittest.TestCase):
         order = br.rubric_order()
         table = br.label_table(order)
         codes = {c for d in order.values() for c in d} | {br.BIOMARKER}
-        self.assertLessEqual(codes, set(table["Rubric code"]))
-        for code, text in zip(table["Rubric code"], table["Label in the figures"]):
+        self.assertLessEqual(codes, set(table["Rubric category"]))
+        for code, text in zip(table["Rubric category"], table["Label in the figures"]):
             self.assertIn(code, br.LABELS)
             self.assertNotIn("_", text)
         self.assertEqual(br.label("prognostic_risk"), "Prognostic: risk")

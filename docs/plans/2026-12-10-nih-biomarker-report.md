@@ -72,7 +72,7 @@ Rules for every figure (Manjari's review, 2026-12-10: no dot plots across instit
 | 5 | Which institute spends on which use | Shaded table | Intended uses x institutes | $ in every cell |
 | 6 | "Use X grew from A% to B%" | Small-multiple lines, one shared scale | Panel per intended use, pooled | FY2007–09 and last value |
 | 7 | Which research designs each institute funds | Small-multiple bars, one panel per design, one shared scale (not a stacked bar) | The ten research designs x institutes | % on the all-institutes bar and the highest bar; n per design |
-| 8 | Which designs go with which uses | Shaded table (the matrix she found useful) | Intended uses x the ten research designs; rows sum to 100% | %, n per row |
+| 8 | Which designs go with which uses | Small-multiple bars, one panel per design (changed 2026-12-24, not yet confirmed by Manjari); the shaded table she found useful is kept in the report appendix | Intended uses x the ten research designs; rows sum to 100% | %, n per row |
 | 9 | "X% are graded correlational, Y% causal-clinical" | Shaded table | Dim3 codes x institutes | % |
 | 10 | "The correlational share moved from X% to Y%" | Small-multiple lines, one shared scale | Panel per Dim3 code, pooled | FY2007–09 and last value |
 | 11 | Evidence strength for each intended use | Shaded table | Intended uses x Dim3; rows sum to 100% | %, n per row |

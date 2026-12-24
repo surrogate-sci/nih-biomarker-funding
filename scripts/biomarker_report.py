@@ -902,7 +902,7 @@ def label_table(order: dict[int, list[str]]) -> pd.DataFrame:
         ("Dimension 3", dim3_order(order)),
     ]
     rows = [(g, c, label(c)) for g, codes in groups for c in codes]
-    return pd.DataFrame(rows, columns=["Where", "Rubric code", "Label in the figures"])
+    return pd.DataFrame(rows, columns=["Where", "Rubric category", "Label in the figures"])
 
 
 def pct(v: float) -> str:
@@ -1191,7 +1191,7 @@ def stacked_bars(
             tooltip=[
                 alt.Tooltip("row:N", title=hover[0]),
                 alt.Tooltip("seg:N", title=hover[1]),
-                alt.Tooltip(f"{code}:N", title="Rubric code"),
+                alt.Tooltip(f"{code}:N", title="Rubric category"),
                 alt.Tooltip("share_text:N", title="Weighted share"),
                 alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
                 alt.Tooltip(
@@ -1245,7 +1245,7 @@ def bar_multiples(
     panel_labels: dict[str, str] | None = None,
     row_labels: dict[str, str] | None = None,
     bold_row: str | None = None,
-    hover: tuple[str, str] = ("Code", "Institute"),
+    hover: tuple[str, str] = ("Category", "Institute"),
     columns: int = 4,
     panel_width: int = 140,
 ):
@@ -1294,7 +1294,7 @@ def bar_multiples(
     )
     tip = [
         alt.Tooltip("p:N", title=hover[0]),
-        alt.Tooltip(f"{panel}:N", title=f"{hover[0]} (rubric code)"),
+        alt.Tooltip(f"{panel}:N", title=f"{hover[0]} (rubric category)"),
         alt.Tooltip("r:N", title=hover[1]),
         alt.Tooltip(
             "hover:N", title="Estimated dollars" if money else "Weighted share"
@@ -1508,9 +1508,9 @@ def heat_table(
         ),
         tooltip=[
             alt.Tooltip("r:N", title=hover[0]),
-            alt.Tooltip(f"{row}:N", title=f"{hover[0]} (rubric code)"),
+            alt.Tooltip(f"{row}:N", title=f"{hover[0]} (rubric category)"),
             alt.Tooltip("c:N", title=hover[1]),
-            alt.Tooltip(f"{col}:N", title=f"{hover[1]} (rubric code)"),
+            alt.Tooltip(f"{col}:N", title=f"{hover[1]} (rubric category)"),
             alt.Tooltip(
                 "hover:N", title="Estimated dollars" if money else "Weighted share"
             ),
@@ -1633,9 +1633,9 @@ def paired_table(
     stops = [SURFACE, *ramp]
     tip = [
         alt.Tooltip("r:N", title="Grade in the earlier fiscal year"),
-        alt.Tooltip("earlier:N", title="Earlier grade (rubric code)"),
+        alt.Tooltip("earlier:N", title="Earlier grade (rubric category)"),
         alt.Tooltip("c:N", title="Grade in the later fiscal year"),
-        alt.Tooltip("later:N", title="Later grade (rubric code)"),
+        alt.Tooltip("later:N", title="Later grade (rubric category)"),
         alt.Tooltip("n:Q", title="Pairs of gradings", format=","),
         alt.Tooltip("same:N", title="The two gradings carry"),
     ]
@@ -1702,7 +1702,7 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
         ),
         (
             "dim1",
-            "Dimension 1 primary code",
+            "Dimension 1 primary grade",
             use,
             (30, 24),
             -90,
@@ -1729,7 +1729,7 @@ def pair_tables(pairs: pd.DataFrame, order: dict[int, list[str]], ramp: list[str
                 "Unit: a pair of gradings of the same grant, or of the same sub-project, in two fiscal years. "
                 "Rows are the grade in the earlier fiscal year, columns the grade in the later one. The last "
                 "row and column are totals. Empty cells are zero. "
-                "Raw counts, not weighted. Hover over a cell for the rubric codes."
+                "Raw counts, not weighted. Hover over a cell for the rubric categories."
             )
             out.append({"id": f"pairs_{dim}_{tag}", "chart": chart, "notes": notes})
     return out
@@ -1821,7 +1821,7 @@ def line_multiples(
             base.mark_point(size=34, color=color, opacity=1, strokeWidth=1.6).encode(
                 fill=alt.Fill("dot:N", scale=None),
                 tooltip=[
-                    alt.Tooltip(f"{panel}:N", title="Rubric code / institute"),
+                    alt.Tooltip(f"{panel}:N", title="Rubric category / institute"),
                     alt.Tooltip("years:N", title="Fiscal years"),
                     alt.Tooltip("text:N", title="Weighted share"),
                     alt.Tooltip(
@@ -1940,7 +1940,7 @@ def amount_bars(
         x=x,
         tooltip=[
             alt.Tooltip("r:N", title="Intended use"),
-            alt.Tooltip(f"{code}:N", title="Rubric code"),
+            alt.Tooltip(f"{code}:N", title="Rubric category"),
             alt.Tooltip("hover:N", title="Estimated dollars"),
             alt.Tooltip("share_text:N", title="Share of the dollars shown"),
             alt.Tooltip("n:Q", title="Graded award-years (raw n)", format=","),
@@ -2007,7 +2007,7 @@ def grouped_bars(
             tooltip=[
                 alt.Tooltip(f"{by}:N", title="Grant category"),
                 alt.Tooltip("r:N", title=name),
-                alt.Tooltip(f"{code}:N", title="Rubric code"),
+                alt.Tooltip(f"{code}:N", title="Rubric category"),
                 alt.Tooltip("text:N", title="Weighted share"),
                 alt.Tooltip("n:Q", title="Graded grant-periods (raw n)", format=","),
                 alt.Tooltip(
@@ -2141,7 +2141,7 @@ def build_figures(
     )
     base_c = f"Weighted share of the {n_c} graded grant-periods (keyword-matched grants, {k} NIH institutes, {span})."
     base_p = f"Weighted share of the {n_p} grant-periods graded as biomarker research ({k} NIH institutes, {span})."
-    hover = "Hover for rubric codes and raw counts."
+    hover = "Hover for rubric categories and raw counts."
     d3_note = (
         "Evidence strength runs weak to strong, left to right, warm to cool colours; "
         f"“{label(DIM3_UNRANKED[0])}” (grey) is not ranked."
@@ -2238,7 +2238,7 @@ def build_figures(
                 ramp,
                 col_labels=col_short,
                 bold_col=POOLED,
-                hover=("Code", "Institute"),
+                hover=("Category", "Institute"),
             ),
             f"A lookup table of the {what}. Read down a column to see how one institute's grant-periods split; "
             f"read across a row to compare institutes. {hover}",
@@ -2366,7 +2366,7 @@ def build_figures(
                 dark,
                 title,
                 f"Each bar is one institute's biomarker-research grant-periods and sums to 100%. {base_p}",
-                hover=("Institute", "Code"),
+                hover=("Institute", "Category"),
                 row_n=True,
             ),
             f"{note}n = graded grant-periods in the bar. {hover}",
