@@ -76,3 +76,12 @@ The rendered HTML and `*_files/` folders are not committed.
 | `scripts/generate_summary.py` (writes `data/filtered/SUMMARY.md`) | Kept: Phase 1 dataset-build summary. |
 | `scripts/plot_funding_overview.py`, `scripts/create_html_charts.py` | Candidates to retire: Section A covers the same descriptives, and `create_html_charts.py` uses Chart.js. |
 | `scripts/plot_public_figures.py` | Kept: Datawrapper public figures. |
+
+## Public figure sets (`figures/`)
+
+One folder per figure set, written by `scripts/build_public_figures.py --run <run> --out analysis/figures/<set>`:
+
+- `figures/dec-26-luna/`: the 20% sample of grants, 13 institutes, FY2004–2025 (run `luna_20pct_2025`). The current set.
+- `figures/dec-26-astra/`: the pilot sample, 12 institutes, FY2004–2024 (run `astra_pilot`). It also holds K1–K3, the Dec 16 keyword-only figures, which the script no longer builds.
+
+`analysis/public-page/` was an older copy of the pilot set and has been removed. `--out` has no default, so a run cannot write a set to a stray folder.
