@@ -161,8 +161,7 @@ def build_tables(root: Path, run: str, screening) -> dict[str, pd.DataFrame]:
     g["weight"] = (base * g["ic"].map(factor)).where(g["counted"], 0.0)
     g = g.drop(columns=["APPLICATION_ID", "FY", "ADMINISTERING_IC", "SCREEN_ABSTRACT"])
 
-    order = br.rubric_order()
-    rec = br.add_families(g, order)
+    rec = g
     return {
         "records": rec,
         "grant_periods": rec[rec["counted"]].reset_index(drop=True),

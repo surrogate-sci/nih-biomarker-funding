@@ -26,6 +26,8 @@ with ~50% ambiguous classifications. This repo replaces that with a hand-designe
 ## Rules
 
 - **RUBRIC.md is scientific content** — do not modify definitions without Manjari's explicit direction
+- **Rubric categories are scientific content.** Never merge, group or drop them in a figure, table or text unless Manjari has approved that exact group by name and members, and an approval for one dimension never carries to another. Research designs are never grouped, and "Experimental" or "Observational" is never a category on its own. Never derive a grouping from category names, such as their first word. If a figure is too dense, change the chart form and keep the categories. No groups are approved today (decided 2026-12-24; record in `docs/plans/2026-12-10-nih-biomarker-report.md`, Decide 3).
+- **Record an approval with its scope**: quote Manjari's words, the question she was answering, and which dimension and figure it covers. Do not extend it.
 - **"I draft, you correct" workflow** — Manjari dictates scientific substance; the agent organizes/formats
 - **Manjari edits concurrently in Cursor** — check for file modifications before overwriting; preserve her changes
 - **Refactoring/cleanup → PR** (not direct commit to main). Doc updates → direct commit is fine.

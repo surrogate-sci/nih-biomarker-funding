@@ -568,11 +568,6 @@ class TestGradingPairs(unittest.TestCase):
         with self.assertRaises(ValueError):
             br.paired_counts(self.pairs, "dim1", True, ["diagnostic"])
 
-    def test_paired_counts_collapse_to_families(self):
-        groups = {"diagnostic": "use", "monitoring": "use"}
-        t = br.paired_counts(self.pairs, "dim1", False, ["use"], groups)
-        self.assertEqual(int(t.set_index(["earlier", "later"])["n"]["use", "use"]), 2)
-
     def test_paired_table_draws_counts_totals_and_diagonal(self):
         order = br.STEP0_ORDER
         t = br.paired_counts(self.pairs, "step0", True, order)
@@ -619,7 +614,7 @@ class _SmallDenominators(unittest.TestCase):
         self._orig = br.MIN_DENOM
         br.MIN_DENOM = self.min_denom
         self.order = br.rubric_order()
-        g = br.add_families(_toy(), self.order)
+        g = _toy()
         self.g, self.past = g, g[g.past_step0]
         self.tables = br.unit_tables(_toy(), _toy_pool(), self.order)
 
@@ -695,7 +690,7 @@ class TestShares(_SmallDenominators):
 
 
 class TestLabels(unittest.TestCase):
-    def test_every_code_and_family_has_a_label(self):
+    def test_every_code_has_a_label(self):
         order = br.rubric_order()
         table = br.label_table(order)
         codes = {c for d in order.values() for c in d} | {br.BIOMARKER}
@@ -709,13 +704,11 @@ class TestLabels(unittest.TestCase):
         # Manjari, 2026-12-16: display observational_quasi as "Quasi-experimental".
         self.assertEqual(br.label("observational_quasi"), "Quasi-experimental")
 
-    def test_family_labels_state_the_number_of_codes(self):
-        order = br.rubric_order()
-        for codes in (br.dim1_use_codes(order), order[2]):
-            fam = br.code_families(codes)
-            for f in {f for f in fam.values() if f.endswith("*")}:
-                n = sum(1 for c in codes if fam[c] == f)
-                self.assertIn(f"({n} codes)", br.label(f))
+    def test_no_label_names_a_group_of_codes(self):
+        # Manjari, 2026-12-24: no grouping by first word; designs never merged.
+        self.assertFalse([c for c in br.LABELS if c.endswith("*")])
+        self.assertNotIn("Experimental", br.LABELS.values())
+        self.assertNotIn("Observational", br.LABELS.values())
 
     def test_number_formats(self):
         self.assertEqual(br.pct(0.564), "56%")
@@ -734,7 +727,7 @@ class TestFigures(_SmallDenominators):
         self.specs = {f["id"]: f["chart"].to_dict() for f in self.figs}
 
     def test_every_question_has_a_figure_with_headline_and_notes(self):
-        self.assertEqual(len(self.figs), 19)
+        self.assertEqual(len(self.figs), 17)
         for f in self.figs:
             title = self.specs[f["id"]]["title"]
             self.assertTrue(title["text"] and title["subtitle"], f["id"])
@@ -813,7 +806,6 @@ class TestFigures(_SmallDenominators):
             br.REFERENCE,
             "#BDBDBD",
             *br.EVIDENCE_COLORS.values(),
-            *br.DESIGN_COLORS.values(),
         }
         for fid, spec in self.specs.items():
             spec = {k: v for k, v in spec.items() if k != "datasets"}
@@ -825,7 +817,7 @@ class TestFigures(_SmallDenominators):
     def test_category_colors_are_okabe_ito_from_charts_py(self):
         charts = gr.load_screening().charts
         palette = {c.upper() for c in charts.INSTITUTE_COLORS.values()}
-        for colors in (br.EVIDENCE_COLORS, br.DESIGN_COLORS, br.AGREEMENT_COLORS):
+        for colors in (br.EVIDENCE_COLORS, br.AGREEMENT_COLORS):
             self.assertLessEqual({c.upper() for c in colors.values()}, palette)
 
     def test_evidence_bars_stack_weak_to_strong(self):
@@ -873,34 +865,34 @@ class TestFigures(_SmallDenominators):
         self.assertIn("vegaEmbed", bundle)
 
 
-class TestFamiliesAndOrder(unittest.TestCase):
-    def test_families_follow_shared_first_word(self):
-        codes = ["a_one", "solo", "a_two", "b_only", "methods_x"]
-        fam = br.code_families(codes)
-        self.assertEqual(fam["a_one"], "a_*")
-        self.assertEqual(fam["a_two"], "a_*")
-        self.assertEqual(fam["solo"], "solo")
-        self.assertEqual(fam["b_only"], "b_only")
-        self.assertEqual(
-            br.family_order(codes, fam), ["a_*", "solo", "b_only", "methods_x"]
-        )
-        t = br.family_table(codes, fam)
-        self.assertEqual(t.loc[0, "codes"], "a_one, a_two")
+class TestNoGroupingAndOrder(unittest.TestCase):
+    def test_no_grouping_by_name(self):
+        # The first-word rule (prognostic_*, experimental_*, ...) is gone.
+        for name in ("code_families", "family_order", "family_table", "add_families"):
+            self.assertFalse(hasattr(br, name), name)
+        tables = br.unit_tables(_toy(), _toy_pool(), br.rubric_order())
+        for t in tables.values():
+            self.assertFalse([c for c in t.columns if "family" in c])
 
-    def test_rubric_families(self):
+    def test_design_figures_show_the_ten_designs(self):
         order = br.rubric_order()
-        d1 = br.dim1_use_codes(order)
-        fam1 = br.code_families(d1)
-        multi = sorted({f for f in fam1.values() if f.endswith("_*")})
-        self.assertEqual(
-            multi, ["methods_*", "predictive_*", "prognostic_*", "stratification_*"]
-        )
-        self.assertEqual(fam1["susceptibility_risk"], "susceptibility_risk")
-        fam2 = br.code_families(order[2])
-        self.assertEqual(
-            br.family_order(order[2], fam2),
-            ["observational_*", "experimental_*", "methods_secondary_analysis"],
-        )
+        self.assertEqual(len(order[2]), 10)
+        orig, br.MIN_DENOM = br.MIN_DENOM, 1
+        try:
+            figs = br.build_figures(
+                br.unit_tables(_toy(), _toy_pool(), order),
+                order, list(COLORS), FULL, CATS, "#0072B2", RAMP,
+            )
+        finally:
+            br.MIN_DENOM = orig
+        by_id = {f["id"]: f["chart"].to_dict() for f in figs}
+        for fid in ("dim2_by_institute", "dim1_by_dim2", "dim2_by_dim3", "appendix_dim2_codes"):
+            data = max(by_id[fid]["datasets"].values(), key=len)
+            self.assertEqual({r["dim2_primary"] for r in data}, set(order[2]), fid)
+        for fid, spec in by_id.items():
+            text = str({k: v for k, v in spec.items()})
+            self.assertNotIn("_*", text, fid)
+            self.assertNotIn("codes)", text, fid)
 
     def test_dim3_order_keeps_rubric_order_with_unranked_last(self):
         order = br.rubric_order()
@@ -909,12 +901,6 @@ class TestFamiliesAndOrder(unittest.TestCase):
         self.assertEqual(d3[-1], "methods_for_causal")
         ranked = [c for c in order[3] if c not in br.DIM3_UNRANKED]
         self.assertEqual(d3[: len(ranked)], ranked)
-
-    def test_add_families(self):
-        g = br.add_families(_toy(), br.rubric_order()).set_index("app_id")
-        self.assertEqual(g.loc["1", "dim1_family"], "diagnostic")
-        self.assertEqual(g.loc["1", "dim2_family"], "observational_*")
-        self.assertEqual(g.loc["2", "dim1_family"], "")  # Step 0 exit
 
 
 class TestUnitOfAnalysis(unittest.TestCase):
