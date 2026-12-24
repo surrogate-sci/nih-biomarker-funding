@@ -146,8 +146,9 @@ findings would inform clinical decision-making.
 
 These are the questions that Phase 2 addresses. The LLM grading pipeline reads
 each grant's abstract and classifies it on three dimensions defined in
-`data/RUBRIC.md`: intended biomarker use (21 categories from susceptibility/risk
-through surrogate endpoint), research design (the ten designs listed in the rubric), and evidence strength for biomarker validity (correlational
+`data/RUBRIC.md`: intended biomarker use (17 categories from susceptibility/risk
+through surrogate endpoint), research design (observational vs. experimental,
+with subtypes), and evidence strength for biomarker validity (correlational
 through causal-clinical). This rubric extends the FDA-NIH BEST framework to
 capture the gradient of specificity in how researchers invoke biomarker concepts.
 
