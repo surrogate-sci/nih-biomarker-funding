@@ -31,7 +31,17 @@ spends more than a few dollars.
    (e.g. `logs/2026-11-06_nci-3718_opus-sonnet-5.5/`, `logs/2026-11-06_nci-6-refused_opus-5.5_retry/`).
    No commit hashes in folder names; they go in the manifest.
 
-3. **Load keys and build the command** (Inspect does not read `.env` on its own here):
+3. **Load keys and build the command.** Run `set -a; . ./.env; set +a` before every
+   `inspect eval`, `inspect eval-set` and `inspect score`. Inspect does not read `.env`
+   on its own here, and the W&B key (`WANDB_API_KEY`) comes from it.
+
+   **W&B/Weave logging is automatic.** The repo's `pyproject.toml` opts every run in
+   (`[tool.inspect-harness] wandb = "weave"`) and names the W&B entity and project
+   (`neurostats` / `nih-biomarker-funding`). Each run gets a W&B Models run and one Weave
+   trace per sample. Inspect reads `pyproject.toml` from the folder the run starts in, so
+   start runs from the repo root, or from a worktree whose branch was cut from a `main`
+   that has the file. For a smoke test that should not log, prefix the command with
+   `INSPECT_HARNESS_WANDB=off`.
    ```bash
    set -a; . ./.env; set +a
    # Single model
@@ -52,6 +62,7 @@ spends more than a few dollars.
 
 6. **Re-score after a scorer or parser change** (no API calls). Never overwrite the original log:
    ```bash
+   set -a; . ./.env; set +a
    .venv/bin/inspect score <original.eval> --scorer inspect_task.py@rubric_scorer \
      --action overwrite --output-file logs/<YYYY-MM-DD_what_rescored-why>/<original.eval name> </dev/null
    ```

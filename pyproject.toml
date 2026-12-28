@@ -1,0 +1,13 @@
+# Tool settings only. This repo is not an installable package.
+#
+# Inspect runs started from the folder that holds this file log to W&B (Models run)
+# and Weave (one trace per sample) through inspect-harness. Set
+# INSPECT_HARNESS_WANDB=off for a run that should not log. The W&B key comes from
+# WANDB_API_KEY in .env.
+
+[tool.inspect-harness]
+wandb = "weave"
+
+[tool.inspect-wandb.models]
+entity = "neurostats"
+project = "nih-biomarker-funding"
