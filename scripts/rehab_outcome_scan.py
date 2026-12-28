@@ -323,6 +323,42 @@ def summarize(rows: list[dict], scanned: dict, seed: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def screen_queue(records_csv: Path, raw_dir: Path) -> list[dict]:
+    """One Step 0 queue row per outside-pool core project: its latest-FY record
+    that has an abstract (same fields as the December screen queues)."""
+    csv.field_size_limit(sys.maxsize)
+    with open(records_csv, encoding="utf-8", newline="") as f:
+        rows = [
+            r
+            for r in csv.DictReader(f)
+            if r["in_pool"] == "False" and r["has_abstract"] == "True"
+        ]
+    latest: dict[str, dict] = {}
+    for r in rows:
+        key = r["core_project_num"] or r["application_id"]
+        if key not in latest or int(r["fy"]) > int(latest[key]["fy"]):
+            latest[key] = r
+    by_year = collections.defaultdict(list)
+    for r in latest.values():
+        by_year[int(r["fy"])].append(r)
+    out = []
+    for y in sorted(by_year):
+        abstracts = read_abstracts(raw_dir / f"RePORTER_PRJABS_C_FY{y}.zip")
+        for r in sorted(by_year[y], key=lambda x: x["application_id"]):
+            out.append(
+                {
+                    "application_id": r["application_id"],
+                    "unit_id": r["core_project_num"] or r["application_id"],
+                    "title": r["title"],
+                    "abstract": abstracts[r["application_id"]],
+                    "fy": r["fy"],
+                    "ic": r["ic"],
+                    "source": "rehab_outcome_scan_outside_pool",
+                }
+            )
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--raw-dir", type=Path, required=True)
@@ -330,7 +366,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--years", default="2004-2025")
     ap.add_argument("--seed", type=int, default=20261228)
     ap.add_argument("--out-dir", type=Path, required=True)
+    ap.add_argument(
+        "--screen-queue-from",
+        type=Path,
+        help="instead of scanning: write queue.jsonl for the Step 0 screen from this "
+        "rehab_outcome_records.csv (one row per outside-pool core project) into --out-dir",
+    )
     a = ap.parse_args(argv)
+    if a.screen_queue_from:
+        if a.out_dir.exists() and (a.out_dir / "queue.jsonl").exists():
+            ap.error(f"{a.out_dir / 'queue.jsonl'} exists")
+        a.out_dir.mkdir(parents=True, exist_ok=True)
+        q = screen_queue(a.screen_queue_from, a.raw_dir.expanduser())
+        with open(a.out_dir / "queue.jsonl", "w", encoding="utf-8") as f:
+            for r in q:
+                f.write(json.dumps(r) + "\n")
+        print(f"{len(q)} core projects -> {a.out_dir / 'queue.jsonl'}")
+        return 0
     if a.out_dir.exists() and any(a.out_dir.iterdir()):
         ap.error(f"{a.out_dir} is not empty")
     y0, y1 = (int(x) for x in a.years.split("-"))
