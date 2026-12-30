@@ -16,7 +16,7 @@ from pathlib import Path
 
 _SYSTEM_PROMPT_PREAMBLE = (
     "You are an expert biomedical research methodologist classifying "
-    "NIH-funded research projects that matched a biomarker keyword screen.\n\n"
+    "NIH-funded research projects.\n\n"
     "Your task is to classify each project on THREE dimensions based on "
     "the title and abstract. Abstracts describe proposed research; classify "
     "the work as proposed."
@@ -122,7 +122,7 @@ def build_system_prompt(rubric_text: str) -> str:
 # Prompt templates and construction
 # ---------------------------------------------------------------------------
 
-USER_PROMPT_TEMPLATE = """Classify this NIH-funded project, which matched a biomarker keyword screen:
+USER_PROMPT_TEMPLATE = """Classify this NIH-funded project:
 
 **Title:** {title}
 
