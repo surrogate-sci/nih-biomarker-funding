@@ -62,3 +62,16 @@ class GroupBTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemainingUnitsTest(unittest.TestCase):
+    def test_remaining_excludes_other_queues(self):
+        from scripts.build_surrogacy_test_queues import remaining_units
+
+        g = pd.DataFrame(
+            {
+                "unit_id": ["U1", "U2", "U5", "U6", "U7"],
+                "status": ["valid", "valid", "valid", "valid", "screen_only"],
+            }
+        )
+        self.assertEqual(remaining_units(g, {"U1", "U2"}), {"U5", "U6"})

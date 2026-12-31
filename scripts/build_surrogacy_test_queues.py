@@ -93,6 +93,15 @@ def group_b_units(grades: pd.DataFrame, exclude: set[str]) -> set[str]:
     return set(g.loc[uses, "unit_id"]) - exclude
 
 
+def remaining_units(grades: pd.DataFrame, exclude: set[str]) -> set[str]:
+    """Units fully graded in December (status valid) in none of the other queues.
+
+    Units screened out at Step 0 (status screen_only) were never fully graded
+    and are left out.
+    """
+    return set(grades.loc[grades["status"] == "valid", "unit_id"]) - exclude
+
+
 def screen_records(corpus: pd.DataFrame, units: set[str], source: str) -> pd.DataFrame:
     """One row per unit: its SCREEN_ABSTRACT record, in queue format."""
     r = corpus[
@@ -151,15 +160,23 @@ def main(argv: list[str] | None = None) -> int:
     dec = pd.concat(
         [pd.read_csv(q, dtype=str) for q in a.december_queues], ignore_index=True
     )
-    graded_apps = set(grades.loc[grades["unit_id"].isin(group_b), "application_id"])
-    dec_b = dec[dec["APPLICATION_ID"].isin(graded_apps)].drop_duplicates("UNIT_ID")
-    if set(dec_b["UNIT_ID"]) != group_b:
-        raise ValueError("group_b: December queue rows do not cover every unit")
+
+    def december_rows(units: set[str], name: str) -> pd.DataFrame:
+        apps = set(grades.loc[grades["unit_id"].isin(units), "application_id"])
+        rows = dec[dec["APPLICATION_ID"].isin(apps)].drop_duplicates("UNIT_ID")
+        if set(rows["UNIT_ID"]) != units:
+            raise ValueError(f"{name}: December queue rows do not cover every unit")
+        return rows
+
+    dec_b = december_rows(group_b, "group_b")
+    rest = remaining_units(grades, census | group_a | group_b)
+    dec_rest = december_rows(rest, "remaining")
 
     flagged = {
         "surrogate_census_2004-2025": len(census),
         "groupA_surrogacy_adjacent_2004-2025": len(group_a),
         "groupB_cooccurring_uses_dec2026": len(group_b),
+        "remaining_dec2026": len(rest),
     }
     queues = {
         "surrogate_census_2004-2025": screen_records(
@@ -171,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
         "groupB_cooccurring_uses_dec2026": to_queue(
             dec_b, "group_b_december_cooccurring_uses"
         ),
+        "remaining_dec2026": to_queue(dec_rest, "december_remaining"),
     }
     a.out_dir.mkdir(parents=True, exist_ok=True)
     prov = {
