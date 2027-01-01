@@ -1,8 +1,8 @@
 """Build the 13-institute corpus with the best available abstract per record.
 
-Scope: records of data/nih_biomarker_unified_2004-2024.csv from the institutes
-in ICS, after ``sample_grants.load_grants``'s P30 rule (P30 kept only when
-NIH_SPENDING_CATS contains "clinical"). Plan:
+Scope: records of data/nih_biomarker_unified_2004-<FY>.csv (FY = --last-fy,
+default 2024) from the institutes in ICS, after ``sample_grants.load_grants``'s
+P30 rule (P30 kept only when NIH_SPENDING_CATS contains "clinical"). Plan:
 docs/plans/2026-12-15-full-corpus-step0-screen.md (Steps 1-4).
 
 Subcommands (paths are relative to --root, the checkout that holds data/):
@@ -58,10 +58,17 @@ for the unified and pilot CSVs. Supply annual project CSVs and abstract zips
 via --abs-dir (default ~/Downloads). Historical recovery checks ship with
 this script in data/pr58_recovery_checks.csv.
 
+--last-fy FY (default 2024) reads data/nih_biomarker_unified_2004-<FY>.csv and
+writes data/nih_biomarker_corpus_2004-<FY>.csv. For FY other than 2024 the
+reports go to data/derived/full-corpus-<FY>/ and the recovery files are named
+corpus_13IC_<FY>_api_recovery*, so the 2004-2024 outputs are never replaced.
+The paths above are the 2024 defaults.
+
 Usage (from a checkout or worktree, data under --root):
     python scripts/build_corpus.py inventory --root <checkout>
     python scripts/build_corpus.py recover --root <checkout>
     python scripts/build_corpus.py build --root <checkout>
+    python scripts/build_corpus.py build --root <checkout> --last-fy 2025
 """
 
 from __future__ import annotations
@@ -919,7 +926,10 @@ def set_last_fy(fy: int) -> None:
     YEARS = range(2004, fy + 1)
     UNIFIED = f"data/nih_biomarker_unified_2004-{fy}.csv"
     CORPUS = f"data/nih_biomarker_corpus_2004-{fy}.csv"
-    if fy != 2024:
+    if fy == 2024:
+        OUT_DIR = "data/derived/full-corpus"
+        RECOVERY_STEM = "corpus_13IC"
+    else:
         OUT_DIR = f"data/derived/full-corpus-{fy}"
         RECOVERY_STEM = f"corpus_13IC_{fy}"
 
@@ -931,7 +941,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--abs-dir", type=Path, default=Path.home() / "Downloads")
     ap.add_argument("--batch-size", type=int, default=500, help="IDs per API request")
     ap.add_argument(
-        "--last-fy", type=int, default=2024,
+        "--last-fy",
+        type=int,
+        default=2024,
         help="last fiscal year; reads data/nih_biomarker_unified_2004-<FY>.csv and writes "
         "data/nih_biomarker_corpus_2004-<FY>.csv (outputs under data/derived/full-corpus-<FY>/ "
         "when not 2024, so the 2004-2024 corpus is never overwritten)",
