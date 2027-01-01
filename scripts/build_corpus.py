@@ -921,7 +921,7 @@ def cmd_build(root: Path, abs_dir: Path) -> int:
 def set_last_fy(fy: int) -> None:
     """Point the module at data/nih_biomarker_{unified,corpus}_2004-<fy>.csv.
     Outputs for a year other than 2024 go to data/derived/full-corpus-<fy>/ and
-    the recovery files get a -<fy> stem, so existing files are never replaced."""
+    the recovery files get a _<fy> suffix (corpus_13IC_<fy>), so existing files are never replaced."""
     global YEARS, UNIFIED, CORPUS, OUT_DIR, RECOVERY_STEM
     YEARS = range(2004, fy + 1)
     UNIFIED = f"data/nih_biomarker_unified_2004-{fy}.csv"
