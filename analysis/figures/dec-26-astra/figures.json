@@ -2,85 +2,167 @@
   "run": "astra_pilot",
   "figures": [
     {
-      "figure": "A1_screening_grant_periods",
-      "file": "A1_screening_grant_periods.png",
-      "title": "Share of grants graded as biomarker research, by institute",
-      "subtitle": "Share of the 19,097 graded grant-periods in each outcome. All 12 institutes: biomarker research 56% (10,668 graded), disease research without a biomarker component 28% (5,226 graded), infrastructure or support 16% (3,204 graded). A grant-period whose records carry different outcomes is split equally between them. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
-      "n": 19097,
-      "n_text": "19,097 graded grant-periods",
-      "source": "report figure step0_by_institute (biomarker_report.build_figures), retitled"
-    },
-    {
-      "figure": "A2_screening_dollars",
-      "file": "A2_screening_dollars.png",
-      "title": "Share of dollars graded as biomarker research, by institute",
-      "subtitle": "Share of estimated dollars (nominal) awarded to screened grants of 12 NIH institutes, FY2004–2024, from 20,247 graded award-years. All 12 institutes: biomarker research $78.0B (55%), disease research without a biomarker component $32.7B (23%), infrastructure or support $32.0B (22%). Unit: the award-year; an award-year's dollars follow the grade of its own abstract.",
-      "n": 20247,
-      "n_text": "20,247 graded award-years",
-      "source": "new: biomarker_report.dollar_table + stacked_bars (the report gives these dollars only in its screening table)"
-    },
-    {
-      "figure": "2_intended_use_by_design",
-      "file": "2_intended_use_by_design.png",
-      "title": "Research design within each intended biomarker use",
-      "subtitle": "Each row is the biomarker-research grant-periods with one intended use and sums to 100%. n after each bar: graded grant-periods in the bar; bars with fewer than 30 are not shown as shares. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
-      "n": 10681,
-      "n_text": "10,681 biomarker-research grant-periods (row n in the figure)",
-      "source": "report figure dim1_by_dim2, retitled"
-    },
-    {
-      "figure": "5_surrogate_endpoint",
-      "file": "5_surrogate_endpoint.png",
-      "title": "Estimated dollars by intended biomarker use, with the surrogate endpoint count",
-      "subtitle": "Surrogate endpoint: 5 of 10,681 graded biomarker-research grant-periods (5 grants; weighted share 0.05%); 6 graded award-years, estimated $171M of $78.0B (0.22%). Bars: estimated dollars (nominal) awarded to biomarker-research grants, from 11,299 graded award-years, 12 NIH institutes, FY2004–2024; an amount resting on fewer than 30 graded award-years is shown only for surrogate endpoint.",
-      "n": 10681,
-      "n_text": "5 of 10,681 biomarker-research grant-periods; 6 award-years",
-      "source": "report figure dim1_dollars, retitled; subtitle numbers from biomarker_report.surrogate_summary"
-    },
-    {
-      "figure": "7_design_by_institute",
-      "file": "7_design_by_institute.png",
-      "title": "Research design, biomarker-research grant-periods by institute",
-      "subtitle": "Each bar is one institute's biomarker-research grant-periods and sums to 100%. Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
-      "n": 10681,
-      "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
-      "source": "report figure dim2_by_institute, retitled"
-    },
-    {
-      "figure": "8_evidence_by_institute",
-      "file": "8_evidence_by_institute.png",
-      "title": "Strength of biomarker evidence, by institute",
-      "subtitle": "Each bar is one institute's biomarker-research grant-periods and sums to 100%. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right warm to cool colours (“Methods for causal validation”, grey, is not ranked). Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
-      "n": 10681,
-      "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
-      "source": "report figure dim3_by_institute, retitled"
-    },
-    {
       "figure": "S1_intended_use",
       "file": "S1_intended_use.png",
       "title": "What NIH biomarker research grants are for: share by intended use",
-      "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
+      "subtitle": "Share of the 10,681 grant-periods graded as biomarker research with each intended use. “Assay technology, use unspecified” counts in the total but is not drawn. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods",
-      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
-    },
-    {
-      "figure": "S2_use_by_alignment",
-      "file": "S2_use_by_alignment.png",
-      "title": "Strength of biomarker evidence, by intended use",
-      "subtitle": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
-      "n": 10681,
-      "n_text": "10,681 biomarker-research grant-periods",
-      "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn"
+      "source": "biomarker_report.share_table on each intended use (one rubric category per row); assay technology (unspecified) is in the denominator but not drawn",
+      "notes": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
+      "section": "main",
+      "order": 1
     },
     {
       "figure": "6_intended_use_by_institute",
       "file": "6_intended_use_by_institute.png",
       "title": "What biomarker research grants are for, by institute",
-      "subtitle": "Share of each institute's biomarker-research grants with each intended use, for the 12 largest institutes; the top bar is all institutes, the darker bar the highest institute. Uses under 5% overall are not drawn: Pharmacodynamic, Monitoring, Safety, Target engagement, Surrogate endpoint.",
+      "subtitle": "Share of each institute's biomarker-research grant-periods with each intended use, one panel per use. In each panel the top bar is all 12 institutes together and the darker bar is the institute with the largest share. Each panel is a single intended use from the rubric. Uses with less than 5% of grant-periods overall have no panel (Pharmacodynamic, Monitoring, Stratification: diagnostic, Safety, Target engagement, Stratification: treatment, Predictive: ambiguous, Prognostic: efficacy, Predictive: optimal, Methods: causal, Prognostic: enrichment, Surrogate endpoint, Stratification: ambiguous). Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "panels": [
+        "Diagnosis",
+        "Risk / susceptibility",
+        "Prognostic: risk",
+        "Predictive: enrichment",
+        "Treatment efficacy",
+        "Methods: correlational"
+      ],
+      "left_out": [
+        "Pharmacodynamic",
+        "Monitoring",
+        "Stratification: diagnostic",
+        "Safety",
+        "Target engagement",
+        "Stratification: treatment",
+        "Predictive: ambiguous",
+        "Prognostic: efficacy",
+        "Predictive: optimal",
+        "Methods: causal",
+        "Prognostic: enrichment",
+        "Surrogate endpoint",
+        "Stratification: ambiguous"
+      ],
+      "rows_not_shown": [],
       "n": 10681,
       "n_text": "10,681 biomarker-research grant-periods",
-      "source": "use_by_institute_bars (weighted shares)"
+      "source": "by_institute_panels (weighted shares, one panel per rubric category)",
+      "notes": "Share of each institute's biomarker-research grant-periods with each intended use; the top bar is all institutes together, the darker bar the highest institute. Under 5% overall and not drawn: Pharmacodynamic, Monitoring, Stratification: diagnostic, Safety, Target engagement, Stratification: treatment, Predictive: ambiguous, Prognostic: efficacy, Predictive: optimal, Methods: causal, Prognostic: enrichment, Surrogate endpoint, Stratification: ambiguous.",
+      "section": "main",
+      "order": 2
+    },
+    {
+      "figure": "S2_use_by_alignment",
+      "file": "S2_use_by_alignment.png",
+      "title": "Strength of biomarker evidence, by intended use",
+      "subtitle": "Each row is the biomarker-research grant-periods with one intended use and sums to 100%. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right warm to cool colours (“Methods for causal validation”, grey, is not ranked). Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods",
+      "source": "biomarker_report.share_table on each intended use (one rubric category per row); assay technology (unspecified) is in the denominator but not drawn",
+      "notes": "Estimates from a graded sample of NIH grants, 12 institutes, FY2004–2024",
+      "section": "main",
+      "order": 3
+    },
+    {
+      "figure": "7_design_by_institute",
+      "file": "7_design_by_institute.png",
+      "title": "Research design, by institute",
+      "subtitle": "Share of each institute's biomarker-research grant-periods with each research design. Each of the rubric's ten designs has its own panel, in the rubric's order. In each panel the top bar is all 12 institutes together, the darker bar is the institute with the largest share, and n is the number of graded grant-periods with that design. Research design and strength of evidence for the biomarker are graded separately: 93% of the grant-periods with a randomized controlled trial and 98% of those with a single-arm trial were graded “experiment, biomarker not tested”. The design quality of perturbation experiments has not been vetted. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "panels": [
+        "Observational: retrospective",
+        "Observational: cross-sectional",
+        "Observational: cohort",
+        "Observational: longitudinal",
+        "Observational: case-cohort",
+        "Quasi-experimental",
+        "Experimental: single-arm",
+        "Experimental: randomized controlled trial",
+        "Experimental: perturbation",
+        "Methods / secondary analysis"
+      ],
+      "left_out": [],
+      "rows_not_shown": [],
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods",
+      "source": "by_institute_panels (weighted shares, one panel per rubric category)",
+      "notes": "Share of each institute's biomarker-research grant-periods with each research design; the top bar is all institutes together, the darker bar the highest institute.",
+      "section": "main",
+      "order": 4
+    },
+    {
+      "figure": "A1_screening_grant_periods",
+      "file": "A1_screening_grant_periods.png",
+      "title": "Share of grants graded as biomarker research, by institute",
+      "subtitle": "Share of the 19,097 graded grant-periods in each screening outcome, by institute. All 12 institutes: biomarker research 56%, disease research without a biomarker component 28%, infrastructure or support 16%. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "n": 19097,
+      "n_text": "19,097 graded grant-periods",
+      "source": "report figure step0_by_institute (biomarker_report.build_figures), retitled",
+      "notes": "Share of the 19,097 graded grant-periods in each outcome. All 12 institutes: biomarker research 56% (10,668 graded), disease research without a biomarker component 28% (5,226 graded), infrastructure or support 16% (3,204 graded). A grant-period whose records carry different outcomes is split equally between them. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "section": "appendix",
+      "order": 5
+    },
+    {
+      "figure": "A2_screening_dollars",
+      "file": "A2_screening_dollars.png",
+      "title": "Share of dollars graded as biomarker research, by institute",
+      "subtitle": "Share of estimated nominal dollars in each screening outcome, by institute; n is the graded grant-periods with a cost in the bar. All 12 institutes: biomarker research $78.0B (55%), disease research without a biomarker component $32.7B (23%), infrastructure or support $32.0B (22%). Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "n": 20247,
+      "n_text": "20,247 graded award-years",
+      "source": "new: biomarker_report.dollar_table + stacked_bars (the report gives these dollars only in its screening table)",
+      "notes": "Share of estimated dollars (nominal) awarded to screened grants of 12 NIH institutes, FY2004–2024, from 20,247 graded award-years. All 12 institutes: biomarker research $78.0B (55%), disease research without a biomarker component $32.7B (23%), infrastructure or support $32.0B (22%). Unit: the award-year; an award-year's dollars follow the grade of its own abstract.",
+      "section": "appendix",
+      "order": 6
+    },
+    {
+      "figure": "5_surrogate_endpoint",
+      "file": "5_surrogate_endpoint.png",
+      "title": "Estimated dollars by intended biomarker use",
+      "subtitle": "Estimated nominal dollars to grant-periods graded as biomarker research, by intended use. Surrogate endpoint rests on 6 graded award-years, an estimated $171M of $78.0B (0.22%); every other bar rests on at least 30. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "n": 10681,
+      "n_text": "5 of 10,681 biomarker-research grant-periods; 6 graded award-years",
+      "source": "report figure dim1_dollars, retitled; subtitle numbers from biomarker_report.surrogate_summary",
+      "notes": "Surrogate endpoint: 5 of 10,681 graded biomarker-research grant-periods (5 grants; weighted share 0.05%); 6 graded award-years, estimated $171M of $78.0B (0.22%). Bars: estimated dollars (nominal) awarded to biomarker-research grants, from 11,299 graded award-years, 12 NIH institutes, FY2004–2024; an amount resting on fewer than 30 graded award-years is shown only for surrogate endpoint.",
+      "section": "appendix",
+      "order": 7
+    },
+    {
+      "figure": "2_intended_use_by_design",
+      "file": "2_intended_use_by_design.png",
+      "title": "Research design within each intended biomarker use",
+      "subtitle": "Share of the biomarker-research grant-periods with each intended use that have each research design. Each of the rubric's ten designs has its own panel, in the rubric's order, and an intended use's bars across the ten panels sum to 100%. In each panel the top bar is all intended uses together and the darker bar is the use with the largest share. The n beside a use is its number of graded grant-periods; uses run from the most common to the least common. A use with fewer than 30 graded grant-periods has no bars, except surrogate endpoint. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "panels": [
+        "Observational: retrospective",
+        "Observational: cross-sectional",
+        "Observational: cohort",
+        "Observational: longitudinal",
+        "Observational: case-cohort",
+        "Quasi-experimental",
+        "Experimental: single-arm",
+        "Experimental: randomized controlled trial",
+        "Experimental: perturbation",
+        "Methods / secondary analysis"
+      ],
+      "left_out": [],
+      "rows_not_shown": [
+        "Prognostic: enrichment",
+        "Stratification: ambiguous"
+      ],
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods",
+      "source": "by_institute_panels (weighted shares, one panel per rubric category)",
+      "notes": "Share of each institute's biomarker-research grant-periods with each research design; the top bar is all institutes together, the darker bar the highest institute.",
+      "section": "appendix",
+      "order": 8
+    },
+    {
+      "figure": "8_evidence_by_institute",
+      "file": "8_evidence_by_institute.png",
+      "title": "Strength of biomarker evidence, by institute",
+      "subtitle": "Each bar is one institute's biomarker-research grant-periods and sums to 100%. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right warm to cool colours (“Methods for causal validation”, grey, is not ranked). Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "n": 10681,
+      "n_text": "10,681 biomarker-research grant-periods (per-institute n in the subtitle)",
+      "source": "report figure dim3_by_institute, retitled",
+      "notes": "Each bar is one institute's biomarker-research grant-periods and sums to 100%. Biomarker alignment of research design (Dimension 3): levels run weak to strong, left to right warm to cool colours (“Methods for causal validation”, grey, is not ranked). Graded grant-periods per institute: NCI 2,089, NHLBI 1,206, NIA 1,106, NIAID 757, NINDS 831, NIMH 943, NIDDK 799, NICHD 680, NIGMS 521, NIDA 527, NIBIB 678, NIAMS 544. 10,681 grant-periods graded as biomarker research. A grant-period is a grant (or a sub-project of a multi-component grant) in one 3-fiscal-year period. Weighted estimates from a graded sample, 12 NIH institutes, FY2004–2024.",
+      "section": "appendix",
+      "order": 9
     }
   ]
 }

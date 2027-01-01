@@ -14,7 +14,10 @@ weights, units, labels, colours and chart functions. What changes:
 
 Report figures 1-8 are: intended use; intended use x design; intended use x
 evidence; design x evidence; surrogate endpoint; and intended use, design and
-evidence by institute. A1-A2 are the screening outcome in grant-periods and in
+evidence by institute. Every intended use and every research design is drawn as
+its own rubric category: nothing is grouped by a shared word in its name, and
+the ten research designs are never merged (figure 7 has one panel per design,
+figure 2 one panel per design with the intended uses down the rows). A1-A2 are the screening outcome in grant-periods and in
 dollars. Which figures are main and which appendix, and their reading order,
 is set by MAIN and APPENDIX. Figure 1 is the
 all-institutes column of the report's intended-use-by-institute table; A2 has
@@ -126,13 +129,10 @@ def brand_colors(pal: dict) -> dict:
     return {**pal, "core": BRAND_TEAL, "other": BRAND_GREY}
 
 
-def plain_family_labels() -> None:
-    """Plain names for the rubric's code families (no '(3 codes)' suffix), the
-    same names S1 uses, so every figure names a use the same way."""
+def plain_use_labels() -> None:
+    """Plain names for single intended uses (PLAIN_USE), the same names S1 uses,
+    so every figure names a use the same way. No name stands for a group."""
     br.LABELS.update(PLAIN_USE)
-    br.LABELS.update(
-        {"observational_*": "Observational", "experimental_*": "Experimental"}
-    )
 
 
 # unit_sample runs: short titles in one pattern (what is shown, then "by" what)
@@ -343,118 +343,170 @@ def surrogate_keyword_figure(y: pd.DataFrame) -> dict:
     }
 
 
-def use_by_institute_bars(
+def small_share(v: float) -> str:
+    """A share as text: whole percent, one decimal under 1%."""
+    return f"{v:.0%}" if v >= 0.01 or v == 0 else f"{v:.1%}"
+
+
+def by_institute_panels(
     P: pd.DataFrame,
     inst_labels: dict,
-    min_share: float = 0.05,
+    column: str,
+    categories: list[str],
+    fid: str,
+    title: str,
+    what: str,
+    rank: bool = True,
+    min_share: float = 0.0,
+    ncols: int = 4,
+    show_n: bool = False,
     unit_name: str = "grants",
+    row_col: str = "institute",
+    pooled_label: str | None = None,
+    row_n: bool = False,
+    keep: tuple[str, ...] = (),
+    title_pt: float | None = None,
 ) -> dict:
-    """Figure 6 for unit_sample runs: one strip of columns, one per intended use
-    (uses with at least ``min_share`` overall, most common first); rows are all
-    institutes then the 12 largest, named once on the left. One hue; the highest
-    institute in each column is darker; a hairline marks the all-institutes share;
-    numbers only on the all-institutes bar and the highest bar."""
+    """One panel per rubric category of ``column``, each category on its own:
+    rows are all of ``row_col`` together, then every row of ``inst_labels``
+    (institutes, or intended uses with ``row_col='dim1_primary'``), named once
+    on the left. With ``row_n`` each row name carries its graded n, and a row
+    with fewer than MIN_DENOM graded (and not in ``keep``) gets no bars. All panels share one scale. One hue; the highest institute in each
+    panel is darker; numbers only on the all-institutes bar and the highest bar.
+
+    ``categories`` are drawn one by one and never merged. ``rank`` orders the
+    panels by overall share (else the order given, RUBRIC.md's); categories
+    under ``min_share`` overall are left out and named in the caption (0 keeps
+    every category). ``show_n`` prints the graded n of each category."""
     import matplotlib.pyplot as plt
 
-    g = P.assign(use=P["dim1_family"].map(lambda f: PLAIN_USE.get(f, f)))
-    g = g[g["use"].isin(PLAIN_USE.values())]
-    tot = P.groupby("institute")["weight"].sum()
+    names = {c: br.label(c) for c in categories}
+    g = P[P[column].isin(categories)]
+    tot = P.groupby(row_col)["weight"].sum()
     by = (
-        g.groupby(["use", "institute"])["weight"]
+        g.groupby([column, row_col])["weight"]
         .sum()
-        .div(tot, level="institute")
+        .div(tot, level=row_col)
         .unstack(fill_value=0)
+        .reindex(categories, fill_value=0)
     )
     insts = [c for c in inst_labels if c in by.columns]
-    pooled = g.groupby("use")["weight"].sum() / P["weight"].sum()
-    uses = [
-        u for u in pooled.sort_values(ascending=False).index if pooled[u] >= min_share
-    ]
-    left_out = [
-        u for u in pooled.sort_values(ascending=False).index if pooled[u] < min_share
-    ]
+    pooled = (g.groupby(column)["weight"].sum() / P["weight"].sum()).reindex(
+        categories, fill_value=0
+    )
+    n_raw = g.groupby(column)["unit"].nunique().reindex(categories, fill_value=0)
+    ranked = (
+        list(pooled.sort_values(ascending=False, kind="stable").index)
+        if rank
+        else list(categories)
+    )
+    shown = [c for c in ranked if pooled[c] >= min_share]
+    left_out = [names[c] for c in ranked if pooled[c] < min_share]
     ypos = [0, *[k + 1.6 for k in range(1, len(insts) + 1)]]
-    names = [br.POOLED, *[inst_labels[c] for c in insts]]
-    xmax = max(by.loc[uses].max().max(), pooled[uses].max())
-    ncols = 4
-    nrows = -(-len(uses) // ncols)
+    row_count = P.groupby(row_col)["unit"].nunique().reindex(insts, fill_value=0)
+    hidden = [c for c in insts if row_n and row_count[c] < br.MIN_DENOM and c not in keep]
+    by.loc[:, hidden] = 0.0  # too few graded to show a share
+    rows = [pooled_label or br.POOLED]
+    for c in insts:
+        if not row_n:
+            rows.append(inst_labels[c])
+        elif c in hidden:
+            rows.append(f"{inst_labels[c]} (n = {int(row_count[c])}, not shown)")
+        else:
+            rows.append(f"{inst_labels[c]} (n = {int(row_count[c]):,})")
+    xmax = max(by.loc[shown, insts].max().max(), pooled[shown].max())
+    nrows = -(-len(shown) // ncols)
     fig, axes = plt.subplots(
-        nrows, ncols, figsize=(FIG_W, 4.6 * nrows + 0.5), sharey=True, sharex=True, squeeze=False
+        nrows,
+        ncols,
+        figsize=(FIG_W, (0.6 + 0.2875 * (len(insts) + 1)) * nrows + 0.5),
+        sharey=True,
+        sharex=True,
+        squeeze=False,
     )
     # pooled bar darkest, the highest institute the brand teal, the rest a
     # lighter teal tint at >= 3:1 contrast on white (#6D9BA0: 3.07)
     pooled_c, top_c, rest_c = BRAND_RAMP[-1], BRAND_TEAL, "#6D9BA0"
     flat = axes.ravel()
-    for ax, use in zip(flat, uses):
-        v = by.loc[use, insts]
+    wrap = 16 if ncols <= 4 else 14
+    for ax, cat in zip(flat, shown):
+        v = by.loc[cat, insts]
         top = v.idxmax()
-        ax.barh(ypos[0], pooled[use], color=pooled_c, height=0.8)
+        ax.barh(ypos[0], pooled[cat], color=pooled_c, height=0.8)
         ax.barh(
             ypos[1:],
             v.to_numpy(),
             height=0.8,
-            color=[top_c if c == top else rest_c for c in insts],
+            color=[top_c if c == top and v[top] > 0 else rest_c for c in insts],
         )
         ax.text(
-            pooled[use] + xmax * 0.04,
+            pooled[cat] + xmax * 0.04,
             ypos[0],
-            f"{pooled[use]:.0%}",
+            small_share(pooled[cat]),
             va="center",
             fontsize=SMALL_PT,
             fontweight="bold",
             color=br.INK,
         )
-        ax.text(
-            v[top] + xmax * 0.04,
-            ypos[1 + insts.index(top)],
-            f"{v[top]:.0%}",
-            va="center",
-            fontsize=SMALL_PT,
-            color=br.INK,
-        )
+        if v[top] > 0:
+            ax.text(
+                v[top] + xmax * 0.04,
+                ypos[1 + insts.index(top)],
+                small_share(v[top]),
+                va="center",
+                fontsize=SMALL_PT,
+                color=br.INK,
+            )
         ax.set_title(
-            "\n".join(textwrap.wrap(use, 16, break_long_words=False)),
+            "\n".join(textwrap.wrap(names[cat], wrap, break_long_words=False)),
+            # smaller where long row names take the room
             loc="left",
-            fontsize=LABEL_PT,
+            fontsize=title_pt or LABEL_PT,
             fontweight="bold",
             color=br.INK,
             va="bottom",
+            pad=20 if show_n else 6,
         )
+        if show_n:
+            ax.text(
+                0, 1.008, f"n = {int(n_raw[cat]):,}", transform=ax.transAxes,
+                va="bottom", ha="left", fontsize=SMALL_PT, color=br.INK_SOFT,
+            )
         ax.grid(False)
         ax.set_xlim(0, xmax * 1.45)
         ax.set_xticks([])
         for side in ("top", "right", "bottom", "left"):
             ax.spines[side].set_visible(False)
         ax.tick_params(length=0)
-    for ax in flat[len(uses):]:
+    for ax in flat[len(shown):]:
         ax.set_visible(False)
     for row in axes:
-        row[0].set_yticks(ypos, names, fontsize=SMALL_PT, color=br.INK)
+        row[0].set_yticks(ypos, rows, fontsize=SMALL_PT, color=br.INK)
         row[0].get_yticklabels()[0].set_fontweight("bold")
     axes[0, 0].invert_yaxis()
-    title = "What biomarker research grants are for, by institute"
     fig.suptitle(title, x=0.02, y=0.985, ha="left", fontsize=TITLE_PT, fontweight="bold", color=br.INK)
     fig.tight_layout(rect=(0, 0, 1, 0.975), w_pad=0.4, h_pad=1.6)
-    fig.savefig(OUT / "6_intended_use_by_institute.png", dpi=DPI)
+    fig.savefig(OUT / f"{fid}.png", dpi=DPI)
     plt.close(fig)
-    data = (
-        by.stack()
-        .rename("share")
-        .reset_index()
-        .assign(figure="6_intended_use_by_institute")
-    )
+    data = by.stack().rename("share").reset_index().assign(figure=fid)
+    data["n"] = data[column].map(n_raw).astype(int)
+    if hidden:
+        data.loc[data[row_col].isin(hidden), "share"] = float("nan")
+    not_drawn = f" Under {min_share:.0%} overall and not drawn: {', '.join(left_out)}." if left_out else ""
     return {
-        "figure": "6_intended_use_by_institute",
-        "file": "6_intended_use_by_institute.png",
+        "figure": fid,
+        "file": f"{fid}.png",
         "title": title,
         "subtitle": (
-            "Share of each institute's biomarker-research grants with each intended use, for each "
-            "institute; the top bar is all of them together, the darker bar the highest institute. "
-            f"Uses under {min_share:.0%} overall are not drawn: {', '.join(left_out)}."
+            f"Share of each institute's biomarker-research {unit_name} with each {what}; the top bar is all "
+            f"institutes together, the darker bar the highest institute.{not_drawn}"
         ),
+        "panels": [names[c] for c in shown],
+        "left_out": left_out,
+        "rows_not_shown": [inst_labels[c] for c in hidden],
         "n": int(P["unit"].nunique()),
         "n_text": f"{P['unit'].nunique():,} biomarker-research {unit_name}",
-        "source": "use_by_institute_bars (weighted shares)",
+        "source": "by_institute_panels (weighted shares, one panel per rubric category)",
         "data": data,
     }
 
@@ -514,26 +566,6 @@ def _walk(node, fn):
     elif isinstance(node, list):
         for v in node:
             _walk(v, fn)
-
-
-def reorder_rows(new_order: list[str]):
-    """Spec edit: put the y rows (sort and scale domain) in ``new_order``."""
-
-    hits = []
-
-    def fn(d):
-        for key in ("sort", "domain"):
-            v = d.get(key)
-            if isinstance(v, list) and len(v) == len(new_order) and set(v) == set(new_order):
-                d[key] = list(new_order)
-                hits.append(key)
-
-    def edit(spec):
-        _walk(spec, fn)
-        if not hits:
-            raise ValueError(f"rows not found in the chart: {new_order}")
-
-    return edit
 
 
 def no_x_axis(spec) -> None:
@@ -611,22 +643,20 @@ def drawn(chart) -> pd.DataFrame:
     return pd.DataFrame(max(data, key=len))
 
 
-# Executive-summary figures S1-S2: a plain-English name for each of the
-# report's intended-use families, one name per family (no families merged).
+# Plain-English names of single intended uses, one rubric category each. An
+# intended use without an entry keeps its biomarker_report.LABELS name. Nothing
+# here stands for a group of categories: categories are grouped only by a list
+# Manjari has approved by name and members (AGENTS.md), never by a shared word.
 # assay_technology_unspecified has no plain name: it stays in the share
 # denominator but is not drawn.
 PLAIN_USE = {
     "diagnostic": "Diagnosis",
     "susceptibility_risk": "Risk / susceptibility",
-    "prognostic_*": "Prognosis",
-    "predictive_*": "Predicting treatment response",
     "efficacy_biomarker": "Treatment efficacy",
     "pharmacodynamic": "Pharmacodynamic",
     "target_engagement": "Target engagement",
     "monitoring": "Monitoring",
     "safety": "Safety",
-    "stratification_*": "Stratification",
-    "methods_*": "Quantitative methods",
     "surrogate_endpoint": "Surrogate endpoint",
     "biomarker_undecided": "Ambiguous biomarker research",
 }
@@ -650,14 +680,17 @@ YEARS = "FY2004–2024"  # set from the run in main()
 SOURCE = "Estimates from a graded sample of NIH grants, {scope}, {years}"
 
 
+def drawn_uses(order) -> list[str]:
+    """Intended uses that get a row or a panel: all but NOT_DRAWN."""
+    return [c for c in br.dim1_use_codes(order) if c != NOT_DRAWN]
+
+
 def use_rank(P: pd.DataFrame, order) -> list[str]:
-    """Intended uses (row names) by weighted share, largest first: S1's order,
-    with the family S1 does not draw ranked by its own share."""
-    fam = br.code_families(br.dim1_use_codes(order))
-    g = P.assign(use=P["dim1_primary"].map(fam).map(lambda f: PLAIN_USE.get(f, f)))
-    s = br.share_table(g, "use", [*PLAIN_USE.values(), NOT_DRAWN])
-    s = s[s["n"] > 0].sort_values("share", ascending=False)
-    return [br.label(u) if u == NOT_DRAWN else u for u in s["use"]]
+    """Intended uses (rubric categories) by weighted share, largest first:
+    S1's order, with the use S1 does not draw ranked by its own share."""
+    s = br.share_table(P, "dim1_primary", br.dim1_use_codes(order))
+    s = s.sort_values("share", ascending=False, kind="stable")
+    return list(s["dim1_primary"])
 
 
 def summary_figures(
@@ -666,19 +699,18 @@ def summary_figures(
     """S1 (intended use) and S2 (use x biomarker alignment) for lay readers.
 
     P: biomarker-research grant-periods (``grant_period_rows``). Shares come
-    from ``biomarker_report.share_table`` on the plain-name groups of
-    ``PLAIN_USE``; nothing else is computed.
+    from ``biomarker_report.share_table`` on each intended use, one row per
+    rubric category; nothing else is computed.
     """
     import matplotlib.pyplot as plt
 
     ink, soft, grid = br.INK, br.INK_SOFT, br.GRID
     plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial"]})
-    d1 = br.dim1_use_codes(order)
-    fam = br.code_families(d1)
-    g = P.assign(use=P["dim1_primary"].map(fam).map(lambda f: PLAIN_USE.get(f, f)))
-    # Denominator: every biomarker-research grant-period, the undrawn family
+    names = {c: br.label(c) for c in drawn_uses(order)}
+    g = P.assign(use=P["dim1_primary"].map(lambda c: names.get(c, c)))
+    # Denominator: every biomarker-research grant-period, the undrawn use
     # included; shares are not renormalised after it is dropped.
-    s1 = br.share_table(g, "use", [*PLAIN_USE.values(), NOT_DRAWN])
+    s1 = br.share_table(g, "use", [*names.values(), NOT_DRAWN])
     s1 = s1[(s1["use"] != NOT_DRAWN) & (s1["n"] > 0)].sort_values(
         "share", ascending=False
     )
@@ -710,7 +742,7 @@ def summary_figures(
     out = []
 
     # S1: ranked horizontal bars, one hue, value at the tip -------------------
-    fig, ax = plt.subplots(figsize=(FIG_W, 5.0))
+    fig, ax = plt.subplots(figsize=(FIG_W, 0.9 + 0.33 * len(rows)))
     y = list(range(len(rows)))
     ax.barh(y, s1["share"], height=0.62, color=pal["core"])
     for i, v in enumerate(s1["share"]):
@@ -739,7 +771,7 @@ def summary_figures(
     # S2: 100% stacked bar per use, warm-to-cool hues weakest to strongest ---
     levels = br.dim3_order(order)
     s2 = br.share_table(
-        g, "dim3_code", levels, by="use", by_order=rows, keep=("Surrogate endpoint",)
+        g, "dim3_code", levels, by="use", by_order=rows, keep=(names["surrogate_endpoint"],)
     )
     colors = {**ALIGNMENT_COLORS, "methods_for_causal": pal["other"]}
     dark = {"causal_clinical"} | (
@@ -752,10 +784,17 @@ def summary_figures(
         u for u in rows if n_row.get(u, 0) > 0
     ]  # e.g. a code the run's rubric lacked
     s2 = s2[s2["use"].isin(rows)]
-    fig, ax = plt.subplots(figsize=(FIG_W, 6.6))
+    fig, ax = plt.subplots(figsize=(FIG_W, 1.8 + 0.37 * len(rows)))
     gap = 0.003  # ~2px surface gap over a 0-1 axis of ~900px
+    hidden = set(s2.loc[s2["small"], "use"])  # fewer than MIN_DENOM graded
     for i, u in enumerate(rows):
         left = 0.0
+        if u in hidden:
+            ax.text(
+                0.0, i, f"not shown: fewer than {br.MIN_DENOM} graded",
+                va="center", ha="left", fontsize=SMALL_PT, style="italic", color=soft,
+            )
+            continue
         for lv in levels:
             v = float(
                 s2.loc[(s2["use"] == u) & (s2["dim3_code"] == lv), "share"].iloc[0]
@@ -775,7 +814,7 @@ def summary_figures(
             left += v
     # n per row, as in the other stacked bars
     for i, u in enumerate(rows):
-        few = f" ({br.FEW})" if n_row[u] < br.MIN_DENOM else ""
+        few = f" ({br.FEW})" if n_row[u] < br.MIN_DENOM and u not in hidden else ""
         ax.text(1.02, i, f"n = {n_row[u]:,}{few}", va="center", ha="left", fontsize=SMALL_PT, color=soft)
     ax.set_yticks(range(len(rows)), rows)
     ax.invert_yaxis()
@@ -789,7 +828,7 @@ def summary_figures(
         ["\n".join(textwrap.wrap(PLAIN_ALIGNMENT[lv], 16)) for lv in levels],
         loc="upper left",
         ncol=len(levels),
-        bbox_to_anchor=(0.01, 0.925),
+        bbox_to_anchor=(0.01, 1 - 0.5 / (1.8 + 0.37 * len(rows))),
         frameon=False,
         fontsize=SMALL_PT,
         handlelength=1.0,
@@ -800,7 +839,7 @@ def summary_figures(
     )
     title2 = "Strength of biomarker evidence, by intended use"
     frame(fig, title2)
-    fig.tight_layout(rect=(0, 0, 0.86, 0.85))
+    fig.tight_layout(rect=(0, 0, 0.86, 1 - 1.0 / fig.get_figheight()))
     fig.savefig(OUT / "S2_use_by_alignment.png", dpi=DPI)
     plt.close(fig)
     d = s2.assign(level=s2["dim3_code"].map(PLAIN_ALIGNMENT))
@@ -833,7 +872,7 @@ def _summary_entry(
         "subtitle": SOURCE.format(scope=scope, years=YEARS),
         "n": n,
         "n_text": f"{n:,} biomarker-research grant-periods",
-        "source": "biomarker_report.share_table on intended-use families with plain names (PLAIN_USE); assay technology (unspecified) is in the denominator but not drawn",
+        "source": "biomarker_report.share_table on each intended use (one rubric category per row); assay technology (unspecified) is in the denominator but not drawn",
         "data": d,
     }
 
@@ -957,8 +996,8 @@ def main(run: str) -> None:
     global YEARS
     YEARS = gr.RUNS[run].get("years", YEARS)
     # Presentation is the same for every run: brand palette, plain names for the
-    # rubric's families and institutes, title-only images.
-    plain_family_labels()
+    # intended uses and institutes, title-only images.
+    plain_use_labels()
     pal = brand_colors(pal)
     ramp = BRAND_RAMP
     if unit_design:  # one grade per sampled grant, all institutes, current rubric
@@ -1106,17 +1145,16 @@ def main(run: str) -> None:
         f"warm to cool colours (“{br.label(br.DIM3_UNRANKED[0])}”, grey, is not ranked)."
     )
     d1 = br.dim1_use_codes(order)
-    f1 = br.family_order(d1, br.code_families(d1))
 
     # 1. Intended use, all institutes (report: dim1_by_institute, pooled column)
-    t = br.share_table(P, "dim1_family", f1, by="institute", by_order=inst, pooled=True)
+    t = br.share_table(P, "dim1_primary", d1, by="institute", by_order=inst, pooled=True)
     t = t[t["institute"] == br.POOLED]
     chart = br.bar_multiples(
         t,
         "institute",
         [br.POOLED],
-        "dim1_family",
-        f1,
+        "dim1_primary",
+        d1,
         "",
         "",
         pal["core"],
@@ -1135,15 +1173,8 @@ def main(run: str) -> None:
         width_chars=70,
     )
 
-    # 2-4. Contrasts (report: dim1_by_dim2, dim1_by_dim3, dim2_by_dim3) --------
+    # 3-4. Contrasts (report: dim1_by_dim3, dim2_by_dim3) ----------------------
     contrasts = [
-        (
-            "2_intended_use_by_design",
-            "dim1_by_dim2",
-            "Research design within each intended biomarker use",
-            "Each row is the biomarker-research grant-periods with one intended use and sums to 100%. "
-            f"{rows_note}",
-        ),
         (
             "3_intended_use_by_evidence",
             "dim1_by_dim3",
@@ -1168,8 +1199,6 @@ def main(run: str) -> None:
             n_bio,
             f"{n_bio:,} biomarker-research grant-periods (row n in the figure)",
             f"report figure {rid}, retitled",
-            # rows in S1's order (largest share first)
-            edit=reorder_rows(use_rank(P, order)) if rid == "dim1_by_dim2" else None,
         )
 
     # 5. Surrogate endpoint (report: dim1_dollars + surrogate_summary) ---------
@@ -1194,12 +1223,10 @@ def main(run: str) -> None:
         edit=lambda spec: (no_x_axis(spec), unit_design and amount_unit("grants")(spec)),
     )
 
-    # 6-8. By institute (report: dim1/dim2/dim3_by_institute) ------------------
+    # 8. Evidence by institute (report: dim3_by_institute) ---------------------
     n_inst = P.groupby("institute")["unit"].nunique().reindex(inst).map("{:,}".format)
     inst_n = ", ".join(f"{'NIEHS' if i == 'ES' else i} {n}" for i, n in n_inst.items())
     by_inst = [
-        ("6_intended_use_by_institute", "dim1_by_institute", "Intended biomarker use"),
-        ("7_design_by_institute", "dim2_by_institute", "Research design"),
         (
             "8_evidence_by_institute",
             "dim3_by_institute",
@@ -1208,12 +1235,7 @@ def main(run: str) -> None:
     ]
     for fid, rid, what in by_inst:
         extra = f" {d3_note}" if rid.startswith("dim3") else ""
-        form = (
-            "One panel per intended use; each bar is the share of an institute's biomarker-research "
-            "grant-periods with that use, all panels on one scale."
-            if rid.startswith("dim1")
-            else "Each bar is one institute's biomarker-research grant-periods and sums to 100%."
-        )
+        form = "Each bar is one institute's biomarker-research grant-periods and sums to 100%."
         save(
             fid,
             figs[rid]["chart"],
@@ -1227,10 +1249,58 @@ def main(run: str) -> None:
     # keyword figures live with analysis/biomarker-screening (appendix), not here
     scope = "13 institutes" if unit_design else f"{k} institutes"
     out.extend(summary_figures(P, order, sc, pal, scope))
-    out = [o for o in out if o["figure"] != "6_intended_use_by_institute"]
+    uname = "grants" if unit_design else "grant-periods"
+    # 6. Intended use by institute: one panel per use at 5% or more overall
     out.append(
-        use_by_institute_bars(
-            P, inst_labels, unit_name="grants" if unit_design else "grant-periods"
+        by_institute_panels(
+            P,
+            inst_labels,
+            "dim1_primary",
+            drawn_uses(order),
+            "6_intended_use_by_institute",
+            "What biomarker research grants are for, by institute",
+            "intended use",
+            min_share=0.05,
+            unit_name=uname,
+        )
+    )
+    # 2. Research design within each intended use: the same panels, one per
+    # design, with the intended uses down the rows in S1's order.
+    out.append(
+        by_institute_panels(
+            P,
+            {c: br.label(c) for c in use_rank(P, order)},
+            "dim2_primary",
+            order[2],
+            "2_intended_use_by_design",
+            "Research design within each intended biomarker use",
+            "research design",
+            rank=False,
+            ncols=5,
+            show_n=True,
+            unit_name=uname,
+            row_col="dim1_primary",
+            pooled_label="All intended uses",
+            row_n=True,
+            keep=br.ALWAYS_SHOWN,
+            title_pt=SMALL_PT,
+        )
+    )
+    # 7. Research design by institute: one panel per design, all ten designs
+    # of RUBRIC.md in its order, none merged and none left out.
+    out.append(
+        by_institute_panels(
+            P,
+            inst_labels,
+            "dim2_primary",
+            order[2],
+            "7_design_by_institute",
+            "Research design, by institute",
+            "research design",
+            rank=False,
+            ncols=5,
+            show_n=True,
+            unit_name=uname,
         )
     )
     if unit_design:
@@ -1275,10 +1345,13 @@ def main(run: str) -> None:
         f"Each row is the biomarker-research {uw} with one intended use and sums to 100%; "
         f"n is the graded {uw} in the row."
     )
-    bar_def = (
-        f"Each bar is one institute's biomarker-research {uw} and sums to 100%; "
-        f"n is the graded {uw} in the bar."
-    )
+    by_fig = {o["figure"]: o for o in out}
+    left6 = by_fig["6_intended_use_by_institute"]["left_out"]
+    # Evidence grades inside the two trial designs, for figure 7's caption
+    ev = br.share_table(
+        P, "dim3_code", br.dim3_order(order), by="dim2_primary", by_order=order[2]
+    ).set_index(["dim2_primary", "dim3_code"])["share"]
+    weak = PLAIN_ALIGNMENT["experimental_weak"].lower()
     levels = d3_note  # the figure's own wording for Dimension 3
     caps = {
         "S1_intended_use": (
@@ -1289,16 +1362,30 @@ def main(run: str) -> None:
             f"Each row is the biomarker-research {uw} with one intended use and sums to 100%. {levels} {wtd}"
         ),
         "6_intended_use_by_institute": (
-            f"Share of each institute's biomarker-research {uw} with each intended use. In each panel "
-            f"the top bar is all {k} institutes together and the darker bar the highest institute; uses "
-            f"under 5% overall are not drawn. {wtd}"
+            f"Share of each institute's biomarker-research {uw} with each intended use, one panel per use. In each "
+            f"panel the top bar is all {k} institutes together and the darker bar is the institute with the largest "
+            f"share. Each panel is a single intended use from the rubric. Uses with less than 5% of {uw} overall "
+            f"have no panel ({', '.join(left6)}). {wtd}"
         ),
-        "7_design_by_institute": f"{bar_def} {wtd}",
+        "7_design_by_institute": (
+            f"Share of each institute's biomarker-research {uw} with each research design. Each of the rubric's ten "
+            f"designs has its own panel, in the rubric's order. In each panel the top bar is all {k} institutes "
+            f"together, the darker bar is the institute with the largest share, and n is the number of graded {uw} "
+            f"with that design. Research design and strength of evidence for the biomarker are graded separately: "
+            f"{br.pct(ev['experimental_rct', 'experimental_weak'])} of the {uw} with a randomized controlled trial "
+            f"and {br.pct(ev['experimental_singlearm', 'experimental_weak'])} of those with a single-arm trial were "
+            f"graded “{weak}”. The design quality of perturbation experiments has not been vetted. {wtd}"
+        ),
         "8_evidence_by_institute": (
             f"Each bar is one institute's biomarker-research {uw} and sums to 100%. {levels} {wtd}"
         ),
         "2_intended_use_by_design": (
-            f"{row_def} Rows run from the most to the least common use; surrogate endpoint rests on few grants. {wtd}"
+            f"Share of the biomarker-research {uw} with each intended use that have each research design. Each of "
+            f"the rubric's ten designs has its own panel, in the rubric's order, and an intended use's bars across "
+            f"the ten panels sum to 100%. In each panel the top bar is all intended uses together and the darker bar "
+            f"is the use with the largest share. The n beside a use is its number of graded {uw}; uses run from the "
+            f"most common to the least common. A use with fewer than {br.MIN_DENOM} graded {uw} has no bars, except "
+            f"surrogate endpoint. {wtd}"
         ),
         "A1_screening_grant_periods": (
             f"Share of the {n_all:,} graded {uw} in each screening outcome, by institute. All {k} institutes: "
@@ -1341,7 +1428,7 @@ def main(run: str) -> None:
             "institute",
             "step0",
             "code",
-            "dim1_family",
+            "dim1_primary",
             "dim2_primary",
             "dim3_code",
             "share",
