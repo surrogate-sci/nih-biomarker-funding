@@ -404,5 +404,45 @@ class TestScreenRecord(unittest.TestCase):
         )  # fmt: skip
 
 
+class TestLastFY(unittest.TestCase):
+    NAMES = ("YEARS", "UNIFIED", "CORPUS", "OUT_DIR", "RECOVERY_STEM")
+
+    def setUp(self):
+        self.saved = {n: getattr(bc, n) for n in self.NAMES}
+
+    def tearDown(self):
+        for n, v in self.saved.items():
+            setattr(bc, n, v)
+
+    def test_default_2024_keeps_original_paths(self):
+        bc.set_last_fy(2024)
+        self.assertEqual({n: getattr(bc, n) for n in self.NAMES}, self.saved)
+        self.assertEqual(bc.YEARS, range(2004, 2025))
+        self.assertEqual(bc.UNIFIED, "data/nih_biomarker_unified_2004-2024.csv")
+        self.assertEqual(bc.CORPUS, "data/nih_biomarker_corpus_2004-2024.csv")
+        self.assertEqual(bc.OUT_DIR, "data/derived/full-corpus")
+        self.assertEqual(bc.RECOVERY_STEM, "corpus_13IC")
+
+    def test_2025_paths_do_not_touch_2024_outputs(self):
+        bc.set_last_fy(2025)
+        self.assertEqual(bc.YEARS, range(2004, 2026))
+        self.assertEqual(bc.UNIFIED, "data/nih_biomarker_unified_2004-2025.csv")
+        self.assertEqual(bc.CORPUS, "data/nih_biomarker_corpus_2004-2025.csv")
+        self.assertEqual(bc.OUT_DIR, "data/derived/full-corpus-2025")
+        self.assertEqual(bc.RECOVERY_STEM, "corpus_13IC_2025")
+
+    def test_switching_back_to_2024_restores_paths(self):
+        bc.set_last_fy(2025)
+        bc.set_last_fy(2024)
+        self.assertEqual({n: getattr(bc, n) for n in self.NAMES}, self.saved)
+
+    def test_main_default_is_2024(self):
+        with patch.object(bc, "cmd_inventory") as inv:
+            bc.main(["inventory", "--root", "/nonexistent"])
+        inv.assert_called_once()
+        self.assertEqual(bc.UNIFIED, "data/nih_biomarker_unified_2004-2024.csv")
+        self.assertEqual(bc.OUT_DIR, "data/derived/full-corpus")
+
+
 if __name__ == "__main__":
     unittest.main()

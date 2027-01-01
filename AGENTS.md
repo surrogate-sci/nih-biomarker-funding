@@ -145,6 +145,8 @@ gold-label calibration. See Issue #20 for full plan.
 python3 scripts/process_all_years.py --start-year 2004 --end-year 2024 --skip-download --raw-dir ~/Downloads
 python3 scripts/create_unified_dataset.py
 python3 scripts/generate_summary.py
+# FY2004-2025 corpus (13 institutes, abstracts): full sequence in README.md, step 5
+python3 scripts/build_corpus.py build --last-fy 2025
 
 # Phase 2: Sampling
 python3 scripts/sample_grants.py --unified data/nih_biomarker_unified_2004-2024.csv --abs-dir ~/Downloads --seed 42

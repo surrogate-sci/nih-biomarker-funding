@@ -97,6 +97,22 @@ python3 scripts/create_unified_dataset.py
 
 **Output:** `data/nih_biomarker_unified_2004-2024.csv` - single CSV with all years, keeping only analytically useful columns.
 
+**5. Rebuild the FY2004–2025 corpus** (`scripts/build_corpus.py --last-fy 2025`)
+
+From the annual ExPORTER files in `~/Downloads` (`RePORTER_PRJ_C_FY{2004..2025}.csv` and `RePORTER_PRJABS_C_FY{2004..2025}.zip`). Use an empty filtered folder: `data/filtered/abstracts/` holds stale FY2004–2024 abstract matches from an older term set, and `supplement_with_abstracts.py` writes into `<filtered-dir>/abstracts/` only if that folder exists. Run with the project `.venv` first on `PATH` (`process_all_years.py` calls `python3` for the filter), and keep the FY2025 files as downloaded on 2026-12-18 (`RePORTER_PRJABS_C_FY2025.zip`; the code ignores other file names). `build` also needs `data/pilot_sample_12IC_tiered_seed42.csv` and the RePORTER API cache `data/derived/abstract-recovery/reporter_api_cache.json`. Pass `--years` and `--output` explicitly: their defaults stop at FY2024, and the default `--output` would overwrite the v3.1 file.
+
+```bash
+F=data/filtered-2025   # new, empty
+mkdir -p $F/abstracts
+python3 scripts/process_all_years.py --start-year 2004 --end-year 2025 --skip-download --raw-dir ~/Downloads --filtered-dir $F
+python3 scripts/supplement_with_abstracts.py --abs-dir ~/Downloads --raw-dir ~/Downloads --filtered-dir $F --years $(seq 2004 2025)
+python3 scripts/create_unified_dataset.py --filtered-dir $F --output data/nih_biomarker_unified_2004-2025.csv
+python3 scripts/build_corpus.py recover --last-fy 2025   # RePORTER API, only for unusable abstracts not yet in the cache
+python3 scripts/build_corpus.py build --last-fy 2025     # no network
+```
+
+`build` writes `data/nih_biomarker_corpus_2004-2025.csv` only if all its checks pass, with reports in `data/derived/full-corpus-2025/`. Without `--last-fy` the builder reads and writes the 2004–2024 files.
+
 ### LLM Classification Scripts
 
 **6. LLM Grading via Inspect AI** (`inspect_task.py`) — **recommended**
