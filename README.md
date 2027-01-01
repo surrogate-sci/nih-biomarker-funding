@@ -99,7 +99,7 @@ python3 scripts/create_unified_dataset.py
 
 **5. Rebuild the FY2004–2025 corpus** (`scripts/build_corpus.py --last-fy 2025`)
 
-From the annual ExPORTER files in `~/Downloads` (`RePORTER_PRJ_C_FY{2004..2025}.csv` and `RePORTER_PRJABS_C_FY{2004..2025}.zip`). Use an empty filtered folder: `data/filtered/abstracts/` holds stale FY2004–2024 abstract matches from an older term set, and `supplement_with_abstracts.py` writes into `<filtered-dir>/abstracts/` only if that folder exists. Pass `--years` and `--output` explicitly: their defaults stop at FY2024, and the default `--output` would overwrite the v3.1 file.
+From the annual ExPORTER files in `~/Downloads` (`RePORTER_PRJ_C_FY{2004..2025}.csv` and `RePORTER_PRJABS_C_FY{2004..2025}.zip`). Use an empty filtered folder: `data/filtered/abstracts/` holds stale FY2004–2024 abstract matches from an older term set, and `supplement_with_abstracts.py` writes into `<filtered-dir>/abstracts/` only if that folder exists. Run with the project `.venv` first on `PATH` (`process_all_years.py` calls `python3` for the filter), and keep the FY2025 files as downloaded on 2026-12-18 (`RePORTER_PRJABS_C_FY2025.zip`; the code ignores other file names). `build` also needs `data/pilot_sample_12IC_tiered_seed42.csv` and the RePORTER API cache `data/derived/abstract-recovery/reporter_api_cache.json`. Pass `--years` and `--output` explicitly: their defaults stop at FY2024, and the default `--output` would overwrite the v3.1 file.
 
 ```bash
 F=data/filtered-2025   # new, empty

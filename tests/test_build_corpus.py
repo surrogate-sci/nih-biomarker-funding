@@ -404,10 +404,6 @@ class TestScreenRecord(unittest.TestCase):
         )  # fmt: skip
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestLastFY(unittest.TestCase):
     NAMES = ("YEARS", "UNIFIED", "CORPUS", "OUT_DIR", "RECOVERY_STEM")
 
@@ -446,3 +442,7 @@ class TestLastFY(unittest.TestCase):
         inv.assert_called_once()
         self.assertEqual(bc.UNIFIED, "data/nih_biomarker_unified_2004-2024.csv")
         self.assertEqual(bc.OUT_DIR, "data/derived/full-corpus")
+
+
+if __name__ == "__main__":
+    unittest.main()
