@@ -2190,7 +2190,7 @@ def build_figures(
     fam1, fam2 = code_families(d1), code_families(d2)
     f1, f2 = family_order(d1, fam1), family_order(d2, fam2)
     cats = list(category_colors)
-    col_short = {POOLED: f"All {k}"}
+    col_short = {POOLED: "All" if POOLED == "All institutes" else f"All {k}"}
     row_full = {**institute_labels, POOLED: POOLED}
     span = f"FY{int(R['fy'].min())}–{int(R['fy'].max())}"
     n_c, n_p = f"{C['unit'].nunique():,}", f"{P['unit'].nunique():,}"
@@ -2251,6 +2251,7 @@ def build_figures(
             {BIOMARKER},
             "Screening outcome of keyword-matched grant-periods, by institute",
             f"Outcome of the screening step (Step 0) for each institute's graded grant-periods. {base_c}",
+            row_n=True,
         ),
         f"Each bar is one institute's graded grant-periods and sums to 100%. {hover}",
     )
