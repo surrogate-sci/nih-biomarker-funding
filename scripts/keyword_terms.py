@@ -6,7 +6,7 @@ keyword definitions without pulling in `requests` or other heavy dependencies.
 """
 
 import re
-from typing import List
+from typing import List, NamedTuple
 
 
 # Biomarker-related search terms (case-insensitive)
@@ -230,3 +230,138 @@ def is_facility_grant(title: str) -> bool:
         if re.search(pattern, title, re.IGNORECASE):
             return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Versioned surrogate and proxy search (Tiers 1, 2 and 4)
+# ---------------------------------------------------------------------------
+# Plan: docs/superpowers/plans/2027-01-01-surrogate-keyword-retrieval.md,
+# "Search specification, version 1". A hit nominates an award for screening;
+# it says nothing about intended use. Kept apart from CORE/EXPANDED terms,
+# whose matcher treats every character literally.
+
+SURROGATE_SEARCH_VERSION = "124-v1"
+
+_W = "[a-z0-9]+"  # one word of normalized text
+
+
+def _gap(lo: int, hi: int) -> str:
+    """lo..hi intervening words, each preceded by one space."""
+    return f"(?: {_W}){{{lo},{hi}}}"
+
+
+_ENDPOINT = "end ?points?"
+
+
+class SurrogateRule(NamedTuple):
+    rule_id: str  # "<group>.<name>", stable across runs of this version
+    group: str
+    pattern: str  # regex over normalized text
+    partner: str = ""  # combined rules: must also match in the same field/entry
+
+
+SURROGATE_RULES = (
+    # Tier 1
+    SurrogateRule("1_surrogate.surrog", "1_surrogate", "surrog[a-z0-9]*|surogat[a-z0-9]*"),
+    SurrogateRule("1_proxy.proxy", "1_proxy", "proxy|proxies"),
+    # Tier 2
+    SurrogateRule("2_intermediate.intermediate", "2_intermediate",
+                  f"intermediate{_gap(0, 2)} (?:{_ENDPOINT}|outcomes?|(?:bio)?markers?)"),
+    SurrogateRule("2_proximal.proximal", "2_proximal",
+                  f"proximal{_gap(0, 2)} (?:{_ENDPOINT}|outcomes?)"),
+    SurrogateRule("2_early.early_endpoint", "2_early", f"early{_gap(0, 2)} {_ENDPOINT}"),
+    # Tier 4, regulatory
+    SurrogateRule("4_regulatory.reasonably_likely", "4_regulatory",
+                  f"reasonably likely to predict{_gap(0, 3)} clinical benefit"),
+    SurrogateRule("4_regulatory.accelerated_approval", "4_regulatory", "accelerated approval"),
+    SurrogateRule("4_regulatory.biomarker_qualification", "4_regulatory", "biomarker qualification"),
+    SurrogateRule("4_regulatory.qualification_of_biomarkers", "4_regulatory",
+                  f"qualification of{_gap(0, 3)} biomarkers?"),
+    SurrogateRule("4_regulatory.intermediate_clinical_endpoint", "4_regulatory",
+                  f"intermediate clinical {_ENDPOINT}"),
+    SurrogateRule("4_regulatory.validated_surrogate", "4_regulatory", "validated surrogates?"),
+    SurrogateRule("4_regulatory.candidate_surrogate", "4_regulatory", "candidate surrogates?"),
+    # Tier 4, methods
+    SurrogateRule("4_methods.prentice_criteria", "4_methods", "prentice(?: s)? criteria"),
+    SurrogateRule("4_methods.proportion_explained", "4_methods",
+                  "proportion of (?:the )?treatment effect explained"),
+    SurrogateRule("4_methods.trial_level", "4_methods",
+                  "trial level (?:associations?|correlations?|validation)"),
+    SurrogateRule("4_methods.principal_surrogacy", "4_methods", "principal surrogacy"),
+    SurrogateRule("4_methods.causal_effect_predictiveness", "4_methods",
+                  "causal effect predictiveness"),
+    SurrogateRule("4_methods.surrogate_threshold_effect", "4_methods",
+                  "surrogate threshold effects?"),
+    # Tier 4, combined methods terms
+    SurrogateRule("4_methods.treatment_effect_prediction", "4_methods",
+                  f"treatment effects? on{_gap(1, 8)} predict(?:s|ing)? (?:the )?treatment effects?"),
+    SurrogateRule("4_methods.individual_and_trial_level", "4_methods",
+                  "individual level associations?", partner="trial level"),
+    SurrogateRule("4_methods.meta_analytic_validation", "4_methods",
+                  "meta analytic validation", partner=f"{_ENDPOINT}|biomarkers?"),
+)  # fmt: skip
+
+
+def _word_regex(pattern: str) -> "re.Pattern":
+    return re.compile(rf"\b(?:{pattern})\b")
+
+
+_COMPILED = tuple(
+    (r, _word_regex(r.pattern), _word_regex(r.partner) if r.partner else None)
+    for r in SURROGATE_RULES
+)
+# One pass that every hit must pass: the alternation of the rules' own (first)
+# patterns. Built from SURROGATE_RULES, so it cannot diverge from them.
+_ANY = _word_regex("|".join(f"(?:{r.pattern})" for r in SURROGATE_RULES))
+_NON_WORD = re.compile(r"[^a-z0-9]+")
+
+
+def normalize_for_search(text: str | None) -> str:
+    """Lowercase; every run of characters other than a-z and 0-9 becomes one space."""
+    return _NON_WORD.sub(" ", (text or "").lower()).strip()
+
+
+def _rule_matches_normalized(t: str) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    if not t or not _ANY.search(t):
+        return out
+    for rule, rx, partner in _COMPILED:
+        found = {m.group(0) for m in rx.finditer(t)}
+        if not found:
+            continue
+        if partner is not None:
+            other = {m.group(0) for m in partner.finditer(t)}
+            if not other:
+                continue
+            found = {f"{' / '.join(sorted(found))} + {' / '.join(sorted(other))}"}
+        out.setdefault(rule.rule_id, set()).update(found)
+    return out
+
+
+def surrogate_rule_matches(
+    text: str | None, *, indexed: bool = False
+) -> dict[str, list[str]]:
+    """Rule ID -> sorted distinct normalized phrases.
+
+    indexed=True: text is a PROJECT_TERMS value; each ";"-separated entry is
+    searched on its own, so no phrase (or combined pair) spans two entries.
+    """
+    if not text:
+        return {}
+    pieces = text.split(";") if indexed else [text]
+    merged: dict[str, set[str]] = {}
+    for piece in pieces:
+        for rid, found in _rule_matches_normalized(normalize_for_search(piece)).items():
+            merged.setdefault(rid, set()).update(found)
+    return {rid: sorted(v) for rid, v in sorted(merged.items())}
+
+
+def surrogate_matches(
+    text: str | None, *, indexed: bool = False
+) -> dict[str, list[str]]:
+    """Group ID (1_surrogate, 1_proxy, 2_intermediate, 2_proximal, 2_early,
+    4_regulatory, 4_methods) -> sorted distinct normalized phrases."""
+    by_group: dict[str, set[str]] = {}
+    for rid, found in surrogate_rule_matches(text, indexed=indexed).items():
+        by_group.setdefault(rid.split(".", 1)[0], set()).update(found)
+    return {g: sorted(v) for g, v in sorted(by_group.items())}

@@ -19,18 +19,40 @@ Usage:
 
     # Use existing downloads from ~/Downloads
     python3 scripts/process_all_years.py --start-year 2004 --end-year 2023 --skip-download --raw-dir ~/Downloads
+
+    # Also run the versioned surrogate/proxy search over every NIH record
+    # (abstract recovery is cache-only unless --abstract-recovery fetch)
+    python3 scripts/process_all_years.py --start-year 2004 --end-year 2025 --skip-download \
+        --raw-dir ~/Downloads --filtered-dir data/derived/surrogate-124-v1/legacy \
+        --surrogate-output-dir data/derived/surrogate-124-v1/hits \
+        --abstract-recovery fetch --recovery-cache data/derived/surrogate-124-v1/recovery
 """
 
 import argparse
+import csv
+import hashlib
+import json
 import logging
+import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict
-import subprocess
 import pandas as pd
 import zipfile
 import time
 import requests
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Existing API caches consulted before fetching (read only, when present).
+DEFAULT_RECOVERY_SEEDS = (
+    Path("data/derived/abstract-recovery/reporter_api_cache.json"),
+    Path(
+        "logs/2027-01-01_surrogate-keyword-expansion/tiers-124/recovery/reporter_api_cache.json"
+    ),
+)
 
 
 def setup_logging(verbose: bool = False) -> logging.Logger:
@@ -254,6 +276,140 @@ def process_fiscal_year(
         }
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _file_info(path: Path) -> dict:
+    if not path.exists():
+        return {"path": str(path), "exists": False}
+    st = path.stat()
+    return {
+        "path": str(path),
+        "exists": True,
+        "bytes": st.st_size,
+        "modified": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(),
+        "sha256": _sha256(path),
+    }
+
+
+def _code_commit() -> str:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+            cwd=Path(__file__).resolve().parent, check=True,
+        ).stdout.strip()  # fmt: skip
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def run_surrogate_pass(
+    years,
+    raw_dir: Path,
+    output_dir: Path,
+    cache_dir: Path,
+    mode: str,
+    seeds,
+    post=None,
+    sleep=None,
+    logger: logging.Logger | None = None,
+) -> dict:
+    """Versioned surrogate/proxy search over every NIH record of each year.
+
+    Per year: read the raw project CSV and abstract zip, recover unusable
+    abstracts (recover_abstracts.recover_for_search; "fetch" calls the
+    RePORTER API, "cache-only" never does), then search and write
+    surrogate_FY{fy}.csv. Writes coverage_by_fy.csv and run_manifest.json.
+    The run is complete only if every requested year is.
+    """
+    from scripts.filter_biomarker_projects import (
+        NIH_CODES_VERSION,
+        load_surrogate_year,
+        write_surrogate_year,
+    )
+    from scripts.keyword_terms import SURROGATE_RULES, SURROGATE_SEARCH_VERSION
+    from scripts.recover_abstracts import (
+        COVERAGE_FIELDS,
+        load_search_cache,
+        recover_for_search,
+        seed_search_cache,
+    )
+
+    log = logger or logging.getLogger(__name__)
+    output_dir, cache_dir = Path(output_dir), Path(cache_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    seed_manifest = seed_search_cache(cache_dir, [Path(s) for s in seeds])
+    kw = {}
+    if post is not None:
+        kw["post"] = post
+    if sleep is not None:
+        kw["sleep"] = sleep
+    per_year: dict[str, dict] = {}
+    inputs: dict[str, dict] = {}
+    for fy in years:
+        project_csv = Path(raw_dir) / f"RePORTER_PRJ_C_FY{fy}.csv"
+        zip_path = Path(raw_dir) / f"RePORTER_PRJABS_C_FY{fy}.zip"
+        inputs[str(fy)] = {
+            "projects": _file_info(project_csv),
+            "abstracts": _file_info(zip_path),
+        }
+        if not project_csv.exists():
+            log.error(f"FY{fy}: project CSV missing: {project_csv}")
+            per_year[str(fy)] = {"fy": fy, "complete": 0, "project_csv_missing": 1}
+            continue
+        log.info(f"FY{fy}: surrogate search ({mode})")
+        loaded = load_surrogate_year(project_csv, raw_dir, fy)
+        api = {}
+        if not loaded.abstract_zip_missing:
+            api = recover_for_search(loaded.rows, cache_dir, mode, **kw)
+        stats = write_surrogate_year(
+            project_csv, raw_dir, fy, output_dir, api, loaded=loaded
+        )
+        out_csv = output_dir / f"surrogate_FY{fy}.csv"
+        if out_csv.exists():
+            stats["output"] = _file_info(out_csv)
+        per_year[str(fy)] = stats
+        log.info(
+            f"FY{fy}: {stats.get('nih_records', 0):,} NIH records, "
+            f"{stats.get('matched_records', 0):,} matched, pending {stats.get('pending', 0)}"
+        )
+
+    cov_cols = ["fy", "complete", "abstract_zip_missing", "raw_records", "non_nih_excluded",
+                *COVERAGE_FIELDS, "matched_records", "api_abstract_hits", "api_only_matches",
+                "api_abstract_hits_on_metadata_flagged", "missing_title", "missing_phr",
+                "missing_terms", "missing_abstract", "abstracts_without_project",
+                "duplicate_records", "spending_cats_available"]  # fmt: skip
+    with (output_dir / "coverage_by_fy.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cov_cols, extrasaction="ignore")
+        w.writeheader()
+        for fy in years:
+            w.writerow({k: per_year[str(fy)].get(k, 0) for k in cov_cols})
+    manifest = {
+        "created": datetime.now(timezone.utc).isoformat(),
+        "code_commit": _code_commit(),
+        "surrogate_search_version": SURROGATE_SEARCH_VERSION,
+        "rules": {
+            r.rule_id: {"pattern": r.pattern, "partner": r.partner}
+            for r in SURROGATE_RULES
+        },
+        "nih_codes_version": NIH_CODES_VERSION,
+        "abstract_recovery": mode,
+        "recovery_cache": str(cache_dir),
+        "recovery_cache_keys": len(load_search_cache(cache_dir)),
+        "recovery_seed": seed_manifest,
+        "requested_years": [int(y) for y in years],
+        "inputs": inputs,
+        "years": per_year,
+        "complete": all(per_year[str(fy)].get("complete") for fy in years),
+    }
+    (output_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=1))
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Batch process NIH ExPORTER data for biomarker projects across multiple fiscal years"
@@ -298,6 +454,31 @@ def main():
         action="store_true",
         help="Enable verbose logging",
     )
+    parser.add_argument(
+        "--surrogate-output-dir",
+        type=Path,
+        help="Also run the versioned surrogate/proxy search over every NIH "
+        "record and write surrogate_FY*.csv here (legacy outputs unchanged)",
+    )
+    parser.add_argument(
+        "--abstract-recovery",
+        choices=["fetch", "cache-only"],
+        default="cache-only",
+        help="RePORTER API recovery of unusable abstracts for the surrogate "
+        "search: cache-only (default, no network) or fetch",
+    )
+    parser.add_argument(
+        "--recovery-cache",
+        type=Path,
+        help="Versioned API cache directory (default: <surrogate-output-dir>/../recovery)",
+    )
+    parser.add_argument(
+        "--recovery-seed",
+        type=Path,
+        action="append",
+        help="Existing API cache JSON to freeze into a new recovery cache "
+        "(repeatable; default: the shared cache and the January 1 pilot snapshot, when present)",
+    )
 
     args = parser.parse_args()
 
@@ -333,6 +514,18 @@ def main():
             term_set=args.term_set,
         )
         year_stats.append(stats)
+
+    if args.surrogate_output_dir:
+        cache = args.recovery_cache or args.surrogate_output_dir.parent / "recovery"
+        seeds = args.recovery_seed or [p for p in DEFAULT_RECOVERY_SEEDS if p.exists()]
+        manifest = run_surrogate_pass(
+            list(years), args.raw_dir, args.surrogate_output_dir, cache,
+            args.abstract_recovery, seeds, logger=logger,
+        )  # fmt: skip
+        status = (
+            "complete" if manifest["complete"] else "INCOMPLETE (see run_manifest.json)"
+        )
+        logger.info(f"Surrogate search {status}: {args.surrogate_output_dir}")
 
     # Check if any years succeeded
     successful_years = [s for s in year_stats if s["success"]]
