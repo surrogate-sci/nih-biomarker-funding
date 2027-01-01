@@ -90,7 +90,6 @@ if __package__ in (None, ""):
 import pandas as pd
 
 from inspect_task import record_to_sample
-from scripts.abstract_text import normalize
 from scripts.compare_abstract_sources import (
     attach_bulk_text,
     bulk_unusable_reason,
@@ -98,6 +97,12 @@ from scripts.compare_abstract_sources import (
 )
 from scripts.recover_abstracts import FIELDS as RECOVERY_FIELDS
 from scripts.recover_abstracts import _table, recovery_row, recovery_summary
+from scripts.recover_abstracts import (  # noqa: F401  (re-exported; moved for reuse)
+    NOT_FETCHED,
+    abstract_fields,
+    abstract_hash,
+    usability,
+)
 from scripts.reporter_api import normalize_int
 from scripts.sample_grants import load_grants
 from scripts.subproject_links import (
@@ -131,52 +136,6 @@ SPOT_N, SPOT_SEED = 50, 42
 # ---------------------------------------------------------------------------
 # Pure pieces (unit-tested)
 # ---------------------------------------------------------------------------
-
-
-def abstract_hash(text: str) -> str:
-    return hashlib.sha256(normalize(text).encode("utf-8")).hexdigest()
-
-
-def usability(app_id: str, title: str, text: str) -> tuple[bool, str]:
-    """(usable, reason) exactly as inspect_task.record_to_sample decides it."""
-    md = record_to_sample(
-        {"APPLICATION_ID": app_id, "PROJECT_TITLE": title, "ABSTRACT_TEXT": text}
-    ).metadata
-    return bool(md["has_abstract"]), md.get("abstract_unusable", "")
-
-
-NOT_FETCHED = object()
-
-
-def abstract_fields(work: dict, api_raw=NOT_FETCHED) -> dict:
-    """Abstract columns for one record.
-
-    work: APPLICATION_ID, FY, PROJECT_TITLE, ABSTRACT_TEXT (bulk, as read).
-    api_raw: the cached API text (None = no API record); only consulted when
-    the bulk abstract is unusable, where it must be given.
-    """
-    bulk = work.get("ABSTRACT_TEXT") or ""
-    b_reason = bulk_unusable_reason(work)
-    out = {"BULK_UNUSABLE_REASON": b_reason, "API_STATE": "", "API_UNUSABLE_REASON": ""}
-    text, source = bulk, "exporter_bulk"
-    if b_reason:
-        if api_raw is NOT_FETCHED:
-            raise KeyError(f"no API lookup for {work['APPLICATION_ID']}")
-        rec = recovery_row(work, b_reason, api_raw)
-        out["API_STATE"] = rec["api_state"]
-        out["API_UNUSABLE_REASON"] = rec["api_unusable_reason"]
-        text, source = (rec["api_text"], "reporter_api") if rec["api_usable"] else (bulk, "none")  # fmt: skip
-    usable, reason = usability(
-        work["APPLICATION_ID"], work.get("PROJECT_TITLE", ""), text
-    )
-    out.update(
-        ABSTRACT_TEXT=text,
-        ABSTRACT_SOURCE=source,
-        ABSTRACT_USABLE=str(usable),
-        ABSTRACT_UNUSABLE_REASON=reason,
-        ABSTRACT_HASH=abstract_hash(text) if usable else "",
-    )
-    return out
 
 
 def reconciliation(rows: list[dict]) -> pd.DataFrame:
