@@ -8,12 +8,18 @@ biomarker-related terminology in their project titles and terms.
 
 import argparse
 import csv
+import json
 import logging
 import sys
 import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Set, Dict, List
 import requests
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
     from scripts.keyword_terms import (
@@ -380,6 +386,257 @@ def filter_abstracts_csv(
     except Exception as e:
         logger.error(f"Error filtering abstracts: {e}", exc_info=True)
 
+    return stats
+
+
+# ---------------------------------------------------------------------------
+# Surrogate and proxy retrieval over every NIH award record (annual pass)
+# ---------------------------------------------------------------------------
+# Separate from filter_projects_csv, which is unchanged. Plan:
+# docs/superpowers/plans/2027-01-01-surrogate-keyword-retrieval.md (Task 2b).
+
+# Administering codes treated as NIH for the January 1, 2027 local bulk snapshot
+# (FY2004-2025). Version the set when it changes.
+NIH_CODES_VERSION = "nih-codes-2027-01-01"
+NIH_ADMINISTERING_CODES = frozenset(
+    "AA AG AI AO AR AT BC CA CL CM CN CP CT DA DC DE DK EB ES EY GM HB HC HD HG "
+    "HL HR HV LM MD MH NR NS OD PC RG RR SC TR TW WH".split()
+)
+# The original 13-institute cohort (scripts/build_corpus.py ICS).
+ORIGINAL_13_ICS = frozenset("AG AI AR CA DA DK EB ES GM HD HL MH NS".split())
+
+SEARCH_FIELDS = (
+    ("title", "PROJECT_TITLE", False),
+    ("abstract", "SEARCH_ABSTRACT_TEXT", False),
+    ("phr", "PHR", False),
+    ("terms", "PROJECT_TERMS", True),
+)
+METADATA_FIELDS = ("title", "phr", "terms")
+
+# Project columns carried into surrogate_FY*.csv (the union's columns that
+# come from the raw project file, plus the subproject ID).
+SURROGATE_PROJECT_COLUMNS = (
+    "APPLICATION_ID", "FY", "CORE_PROJECT_NUM", "SUBPROJECT_ID", "PROJECT_TITLE",
+    "TOTAL_COST", "DIRECT_COST_AMT", "INDIRECT_COST_AMT", "TOTAL_COST_SUB_PROJECT",
+    "ADMINISTERING_IC", "IC_NAME", "FUNDING_ICs", "PROJECT_START", "PROJECT_END",
+    "PI_NAMEs", "ORG_NAME", "ORG_STATE", "ORG_CITY", "ORG_COUNTRY", "ACTIVITY",
+    "APPLICATION_TYPE", "FUNDING_MECHANISM", "NIH_SPENDING_CATS", "STUDY_SECTION",
+    "STUDY_SECTION_NAME",
+)  # fmt: skip
+ABSTRACT_COLUMNS = (
+    "ABSTRACT_TEXT", "ABSTRACT_SOURCE", "ABSTRACT_USABLE", "ABSTRACT_UNUSABLE_REASON",
+    "BULK_UNUSABLE_REASON", "API_STATE", "API_UNUSABLE_REASON", "ABSTRACT_HASH",
+)  # fmt: skip
+SURROGATE_ADDED_COLUMNS = (
+    "CORE_ID", "IN_ORIGINAL_13IC", "FACILITY_TITLE", "P30_ELIGIBILITY",
+    "SURROGATE_TIERS", "SURROGATE_GROUPS", "SURROGATE_FIELDS", "SURROGATE_EVIDENCE",
+    "METADATA_HIT", "ABSTRACT_HIT", "HIT_WITHOUT_API", "SURROGATE_SEARCH_VERSION",
+    *ABSTRACT_COLUMNS,
+)  # fmt: skip
+SURROGATE_COLUMNS = SURROGATE_PROJECT_COLUMNS + SURROGATE_ADDED_COLUMNS
+
+
+@dataclass
+class SurrogateYear:
+    """NIH records of one fiscal year with their bulk abstract attached."""
+
+    fy: int
+    rows: list = field(default_factory=list)
+    stats: dict = field(default_factory=dict)
+    ic_codes: dict = field(default_factory=dict)  # code -> Counter(IC_NAME)
+    spending_cats_available: bool = True
+    abstract_zip_missing: bool = False
+
+
+def _clean(v) -> str:
+    return (v or "").strip()
+
+
+def load_surrogate_year(
+    project_csv: Path, abstract_dir: Path, fy: int
+) -> SurrogateYear:
+    """Read one raw project CSV and its abstract zip (UTF-8, undecodable
+    bytes replaced, never dropped). Keeps NIH-administered records, including
+    subprojects, before any keyword, facility, P30 or institute restriction.
+    A missing zip leaves rows empty and sets abstract_zip_missing."""
+    from scripts.abstract_loader import load_abstracts_for_year
+
+    csv.field_size_limit(sys.maxsize)
+    year = SurrogateYear(fy=fy)
+    zip_path = Path(abstract_dir) / f"RePORTER_PRJABS_C_FY{fy}.zip"
+    if not zip_path.exists():
+        year.abstract_zip_missing = True
+        return year
+    abstracts = load_abstracts_for_year(fy, abstract_dir)
+    codes: dict[str, Counter] = defaultdict(Counter)
+    st = Counter(raw_records=0, non_nih_excluded=0, duplicate_records=0)
+    seen: set = set()
+    all_ids: set = set()
+    any_cats = False
+    with open(project_csv, encoding="utf-8", errors="replace", newline="") as f:
+        for row in csv.DictReader(f):
+            st["raw_records"] += 1
+            all_ids.add(_clean(row.get("APPLICATION_ID")).removesuffix(".0"))
+            ic = _clean(row.get("ADMINISTERING_IC"))
+            codes[ic][_clean(row.get("IC_NAME"))] += 1
+            any_cats = any_cats or bool(_clean(row.get("NIH_SPENDING_CATS")))
+            if ic not in NIH_ADMINISTERING_CODES:
+                st["non_nih_excluded"] += 1
+                continue
+            app = _clean(row.get("APPLICATION_ID"))
+            if app.endswith(".0"):
+                app = app[:-2]
+            row["APPLICATION_ID"] = app
+            key = (app, fy)
+            if key in seen:
+                st["duplicate_records"] += 1
+                continue
+            seen.add(key)
+            row["FY"] = fy
+            row["ABSTRACT_TEXT"] = abstracts.get(app, "")
+            year.rows.append(row)
+    st["nih_records"] = len(year.rows)
+    st["abstracts_in_zip"] = len(abstracts)
+    st["abstracts_without_project"] = sum(1 for a in abstracts if a not in all_ids)
+    year.stats = dict(st)
+    year.ic_codes = codes
+    year.spending_cats_available = any_cats
+    return year
+
+
+def p30_eligibility(row: dict, spending_cats_available: bool) -> str:
+    """Audit value for the legacy P30 rule (sample_grants.load_grants): blank
+    for non-P30 records; "clinical" when NIH_SPENDING_CATS contains
+    "clinical"; "spending_category_unavailable" when the fiscal year has no
+    spending categories on any record; else "not_clinical"."""
+    if _clean(row.get("ACTIVITY")) != "P30":
+        return ""
+    if "clinical" in (row.get("NIH_SPENDING_CATS") or "").lower():
+        return "clinical"
+    if not spending_cats_available:
+        return "spending_category_unavailable"
+    return "not_clinical"
+
+
+def surrogate_evidence(row: dict) -> dict[str, dict[str, list[str]]]:
+    """{field: {rule_id: phrases}} for the four fields, each searched alone."""
+    from scripts.keyword_terms import surrogate_rule_matches
+
+    ev = {}
+    for name, col, indexed in SEARCH_FIELDS:
+        hits = surrogate_rule_matches(row.get(col) or "", indexed=indexed)
+        if hits:
+            ev[name] = hits
+    return ev
+
+
+def write_surrogate_year(
+    project_csv: Path,
+    abstract_dir: Path,
+    fy: int,
+    output_dir: Path,
+    api_texts: dict,
+    *,
+    loaded: SurrogateYear | None = None,
+) -> dict[str, int]:
+    """Write output_dir/surrogate_FY{fy}.csv (one row per matched NIH award
+    record), ic_codes_FY{fy}.csv and coverage_FY{fy}.json; return the counts.
+
+    api_texts: recover_abstracts.recover_for_search() for this year. Only
+    usable abstract text is searched; metadata is always searched. The year is
+    complete only when its zip exists and no unusable abstract is pending.
+    """
+    from scripts.keyword_terms import SURROGATE_SEARCH_VERSION
+    from scripts.recover_abstracts import coverage_counts, search_abstract_fields
+
+    year = loaded or load_surrogate_year(project_csv, abstract_dir, fy)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stats: dict = {"fy": fy, "abstract_zip_missing": int(year.abstract_zip_missing)}
+    if year.abstract_zip_missing:
+        stats["complete"] = 0
+        (output_dir / f"coverage_FY{fy}.json").write_text(json.dumps(stats, indent=1))
+        return stats
+    stats.update(year.stats)
+    stats["spending_cats_available"] = int(year.spending_cats_available)
+
+    resolved, out_rows = [], []
+    c = Counter()
+    for row in year.rows:
+        ab = search_abstract_fields(row, api_texts)
+        resolved.append(ab)
+        for name, col, _ in SEARCH_FIELDS:
+            if col != "SEARCH_ABSTRACT_TEXT" and not _clean(row.get(col)):
+                c[f"missing_{name}"] += 1
+        if not ab["SEARCH_ABSTRACT_TEXT"]:
+            c["missing_abstract"] += 1
+        merged = {**row, **ab}
+        ev = surrogate_evidence(merged)
+        if not ev:
+            continue
+        meta_hit = any(f in ev for f in METADATA_FIELDS)
+        abs_hit = "abstract" in ev
+        from_api = ab["ABSTRACT_SOURCE"] == "reporter_api"
+        without_api = meta_hit or (abs_hit and not from_api)
+        c["matched_records"] += 1
+        if abs_hit and from_api:
+            c["api_abstract_hits"] += 1
+            c[
+                "api_abstract_hits_on_metadata_flagged"
+                if meta_hit
+                else "api_only_matches"
+            ] += 1
+        groups = sorted({rid.split(".", 1)[0] for hits in ev.values() for rid in hits})
+        out = {k: _clean(str(row.get(k, ""))) for k in SURROGATE_PROJECT_COLUMNS}
+        out["PROJECT_TITLE"] = row.get("PROJECT_TITLE") or ""
+        out.update(
+            CORE_ID=_clean(row.get("CORE_PROJECT_NUM")) or row["APPLICATION_ID"],
+            IN_ORIGINAL_13IC=str(
+                _clean(row.get("ADMINISTERING_IC")) in ORIGINAL_13_ICS
+            ),
+            FACILITY_TITLE=str(is_facility_grant(row.get("PROJECT_TITLE") or "")),
+            P30_ELIGIBILITY=p30_eligibility(row, year.spending_cats_available),
+            SURROGATE_TIERS="|".join(sorted({g[0] for g in groups})),
+            SURROGATE_GROUPS="|".join(groups),
+            SURROGATE_FIELDS="|".join(ev),
+            SURROGATE_EVIDENCE=json.dumps(ev, ensure_ascii=False),
+            METADATA_HIT=str(meta_hit),
+            ABSTRACT_HIT=str(abs_hit),
+            HIT_WITHOUT_API=str(without_api),
+            SURROGATE_SEARCH_VERSION=SURROGATE_SEARCH_VERSION,
+        )
+        for k in ABSTRACT_COLUMNS:
+            out[k] = ab[k]
+        out_rows.append(out)
+
+    with (output_dir / f"surrogate_FY{fy}.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as f:
+        w = csv.DictWriter(f, fieldnames=SURROGATE_COLUMNS)
+        w.writeheader()
+        w.writerows(out_rows)
+    with (output_dir / f"ic_codes_FY{fy}.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as f:
+        w = csv.writer(f)
+        w.writerow(["ADMINISTERING_IC", "IC_NAME", "records", "nih", "codes_version"])
+        for code in sorted(year.ic_codes):
+            for name, n in sorted(year.ic_codes[code].items()):
+                w.writerow(
+                    [code, name, n, code in NIH_ADMINISTERING_CODES, NIH_CODES_VERSION]
+                )
+    cov = coverage_counts(resolved)
+    stats.update(cov)
+    for k in ("matched_records", "api_abstract_hits", "api_only_matches",
+              "api_abstract_hits_on_metadata_flagged", "missing_title", "missing_phr",
+              "missing_terms", "missing_abstract"):  # fmt: skip
+        stats[k] = c[k]
+    stats["non_nih_excluded"] = year.stats.get("non_nih_excluded", 0)
+    stats["non_nih_codes"] = sorted(
+        code for code in year.ic_codes if code not in NIH_ADMINISTERING_CODES
+    )
+    stats["complete"] = int(cov["pending"] == 0)
+    (output_dir / f"coverage_FY{fy}.json").write_text(json.dumps(stats, indent=1))
     return stats
 
 
