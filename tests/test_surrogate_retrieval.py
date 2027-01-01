@@ -317,5 +317,250 @@ class TestDriver(AnnualTestCase):
         self.assertEqual(manifest["years"]["2011"]["pending"], 1)
 
 
+# ---------------------------------------------------------------------------
+# Task 3: augmented union
+# ---------------------------------------------------------------------------
+
+BASE_COLS = [
+    "APPLICATION_ID", "FY", "CORE_PROJECT_NUM", "PROJECT_TITLE", "TOTAL_COST",
+    "ADMINISTERING_IC", "EXPLICIT_BIOMARKER", "MATCHED_CORE_TERMS",
+    "MATCHED_EXPANDED_TERMS", "MATCHED_TERMS", "PRIMARY_TERM", "MATCH_SOURCE",
+]  # fmt: skip
+
+
+def hit(app, fy, core, tiers_ev, sub="", title="t"):
+    from scripts.filter_biomarker_projects import SURROGATE_COLUMNS
+
+    r = dict.fromkeys(SURROGATE_COLUMNS, "")
+    groups = sorted({rid.split(".")[0] for h in tiers_ev.values() for rid in h})
+    r.update(
+        APPLICATION_ID=str(app), FY=str(fy), CORE_PROJECT_NUM=core, CORE_ID=core,
+        SUBPROJECT_ID=sub, PROJECT_TITLE=title, TOTAL_COST="5", ADMINISTERING_IC="CA",
+        SURROGATE_TIERS="|".join(sorted({g[0] for g in groups})),
+        SURROGATE_GROUPS="|".join(groups), SURROGATE_FIELDS="|".join(tiers_ev),
+        SURROGATE_EVIDENCE=json.dumps(tiers_ev), HIT_WITHOUT_API="True",
+        SURROGATE_SEARCH_VERSION="124-v1", ABSTRACT_SOURCE="exporter_bulk",
+        ABSTRACT_USABLE="True", IN_ORIGINAL_13IC="True",
+    )  # fmt: skip
+    return r
+
+
+class UnionTestCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.hits = self.root / "hits"
+        self.hits.mkdir()
+        self.base = self.root / "base.csv"
+        self.write_base(
+            [
+                # Baseline record that the new search also hits, in two tiers.
+                {"APPLICATION_ID": "1", "FY": "2010", "CORE_PROJECT_NUM": "P01CA1",
+                 "PROJECT_TITLE": "Surrogate panel", "TOTAL_COST": "0010",
+                 "ADMINISTERING_IC": "CA", "EXPLICIT_BIOMARKER": "TRUE",
+                 "MATCHED_CORE_TERMS": "biomarker", "MATCHED_TERMS": "biomarker",
+                 "PRIMARY_TERM": "biomarker", "MATCH_SOURCE": "keywords_only"},
+                # Baseline record without a surrogate hit.
+                {"APPLICATION_ID": "7", "FY": "2009", "CORE_PROJECT_NUM": "",
+                 "PROJECT_TITLE": "Other", "TOTAL_COST": "", "ADMINISTERING_IC": "DK",
+                 "MATCH_SOURCE": "abstract_only"},
+            ]
+        )  # fmt: skip
+        self.years = {
+            2010: [
+                hit(1, 2010, "P01CA1", {"title": {"1_surrogate.surrog": ["surrogate"]},
+                                        "abstract": {"2_intermediate.intermediate": ["intermediate outcome"]}}),
+                # New application under the existing core.
+                hit(4, 2010, "P01CA1", {"abstract": {"1_proxy.proxy": ["proxy"]}}, sub="7002"),
+            ],
+            2011: [
+                # New core.
+                hit(12, 2011, "R01CA12", {"terms": {"4_methods.prentice_criteria": ["prentice criteria"]}}),
+            ],
+        }  # fmt: skip
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write_base(self, rows):
+        with self.base.open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=BASE_COLS, restval="")
+            w.writeheader()
+            w.writerows(rows)
+
+    def write_hits(self, omit=()):
+        from scripts.filter_biomarker_projects import SURROGATE_COLUMNS
+        from scripts.process_all_years import _file_info
+
+        years = {}
+        for fy, rows in self.years.items():
+            path = self.hits / f"surrogate_FY{fy}.csv"
+            with path.open("w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=SURROGATE_COLUMNS)
+                w.writeheader()
+                w.writerows(rows)
+            years[str(fy)] = {"fy": fy, "complete": 1, "output": _file_info(path)}
+        for fy in omit:
+            (self.hits / f"surrogate_FY{fy}.csv").unlink()
+        manifest = {
+            "complete": True,
+            "requested_years": sorted(self.years),
+            "years": years,
+            "surrogate_search_version": "124-v1",
+        }
+        (self.hits / "run_manifest.json").write_text(json.dumps(manifest))
+
+    def augment(self, out=None):
+        from scripts.create_unified_dataset import augment_union
+
+        return augment_union(self.base, self.hits, out or self.root / "out" / "aug.csv")
+
+
+class TestAugmentedUnion(UnionTestCase):
+    def test_union_rows_cores_and_unchanged_baseline(self):
+        self.write_hits()
+        summary = self.augment()
+        out = self.root / "out"
+        with (out / "aug.csv").open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        keys = [(r["APPLICATION_ID"], r["FY"]) for r in rows]
+        self.assertEqual(
+            keys, [("1", "2010"), ("7", "2009"), ("4", "2010"), ("12", "2011")]
+        )
+        b1, b7, n4, n12 = rows
+        with self.base.open(newline="") as f:
+            base = list(csv.DictReader(f))
+        for k in BASE_COLS:
+            self.assertEqual(b1[k], base[0][k])
+            self.assertEqual(b7[k], base[1][k])
+        self.assertEqual(b1["TOTAL_COST"], "0010")  # values are not re-parsed
+        self.assertEqual(b1["IN_LEGACY_UNION"], "True")
+        self.assertEqual(b1["SURROGATE_TIERS"], "1|2")
+        self.assertEqual(
+            set(json.loads(b1["SURROGATE_EVIDENCE"])), {"title", "abstract"}
+        )
+        self.assertEqual(b7["SURROGATE_TIERS"], "")
+        self.assertEqual(n4["IN_LEGACY_UNION"], "False")
+        self.assertEqual(n4["MATCH_SOURCE"], "")
+        self.assertEqual(n4["EXPLICIT_BIOMARKER"], "")
+        self.assertEqual(n4["CORE_PROJECT_NUM"], "P01CA1")
+        self.assertEqual(n12["SURROGATE_SEARCH_VERSION"], "124-v1")
+
+        with (out / "aug_hits.csv").open(newline="") as f:
+            hits = list(csv.DictReader(f))
+        self.assertEqual(len(hits), 3)
+        self.assertEqual({h["SUBPROJECT_ID"] for h in hits}, {"", "7002"})
+        with (out / "aug_cores.csv").open(newline="") as f:
+            cores = {r["CORE_ID"]: r for r in csv.DictReader(f)}
+        self.assertEqual(set(cores), {"P01CA1", "R01CA12"})
+        self.assertEqual(cores["P01CA1"]["CORE_TIERS"], "1|2")
+        self.assertEqual(cores["P01CA1"]["TRIGGERING_RECORDS"], "1:2010;4:2010")
+        self.assertEqual(cores["P01CA1"]["IN_LEGACY_UNION_CORE"], "True")
+        self.assertEqual(cores["P01CA1"]["NEW_AWARD_RECORDS"], "1")
+        self.assertEqual(cores["R01CA12"]["IN_LEGACY_UNION_CORE"], "False")
+        self.assertEqual(summary["union_records"], 4)
+        self.assertEqual(summary["new_award_records"], 2)
+        self.assertEqual(summary["new_cores"], 1)
+        self.assertEqual(summary["matched_cores"], 2)
+        manifest = json.loads((out / "aug_manifest.json").read_text())
+        self.assertEqual(len(manifest["baseline"]["sha256"]), 64)
+        self.assertEqual(sorted(manifest["annual_files"]), ["2010", "2011"])
+
+    def test_conflicting_duplicate_keys_fail(self):
+        self.years[2010].append(
+            hit(4, 2010, "P01CA1", {"title": {"1_proxy.proxy": ["proxies"]}})
+        )
+        self.write_hits()
+        with self.assertRaises(ValueError):
+            self.augment()
+
+    def test_conflicting_baseline_duplicates_fail(self):
+        with self.base.open("a", newline="") as f:
+            f.write("1,2010,P01CA1,Changed title,,CA,,,,,,\n")
+        self.write_hits()
+        with self.assertRaises(ValueError):
+            self.augment()
+
+    def test_omitted_year_detected(self):
+        self.write_hits(omit=[2011])
+        with self.assertRaises(FileNotFoundError):
+            self.augment()
+
+    def test_changed_annual_file_detected(self):
+        self.write_hits()
+        with (self.hits / "surrogate_FY2011.csv").open("a") as f:
+            f.write("\n")
+        with self.assertRaises(ValueError):
+            self.augment()
+
+    def test_incomplete_run_refused(self):
+        self.write_hits()
+        m = json.loads((self.hits / "run_manifest.json").read_text())
+        m["complete"] = False
+        (self.hits / "run_manifest.json").write_text(json.dumps(m))
+        with self.assertRaises(ValueError):
+            self.augment()
+
+    def test_write_to_baseline_refused(self):
+        self.write_hits()
+        before = self.base.read_bytes()
+        with self.assertRaises(ValueError):
+            self.augment(out=self.base)
+        self.assertEqual(self.base.read_bytes(), before)
+
+    def test_cli_requires_all_three_flags(self):
+        from scripts.create_unified_dataset import main
+
+        with self.assertRaises(SystemExit):
+            main(
+                ["--augment-from", str(self.base), "--output", str(self.root / "x.csv")]
+            )
+
+    def test_default_mode_unchanged(self):
+        from scripts.create_unified_dataset import main
+
+        kw = self.root / "filtered" / "keywords"
+        kw.mkdir(parents=True)
+        (kw / "biomarker_FY2010.csv").write_text(
+            "APPLICATION_ID,FY,PROJECT_TITLE,MATCHED_TERMS\n5,2010,Biomarker study,biomarker\n"
+        )
+        out = self.root / "legacy_union.csv"
+        main(["--filtered-dir", str(self.root / "filtered"), "--output", str(out)])
+        with out.open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["MATCH_SOURCE"], "keywords_only")
+        self.assertNotIn("IN_LEGACY_UNION", rows[0])
+
+
+class TestPilotReconciliation(unittest.TestCase):
+    def test_compare_classifies_differences(self):
+        from scripts.compare_surrogate_pilot import compare
+
+        rows = {
+            ("1", 2010): {"ABSTRACT_USABLE": "True", "ABSTRACT_SOURCE": "exporter_bulk",
+                          "BULK_UNUSABLE_REASON": ""},
+            ("2", 2010): {"ABSTRACT_USABLE": "True", "ABSTRACT_SOURCE": "reporter_api",
+                          "BULK_UNUSABLE_REASON": "missing"},
+        }  # fmt: skip
+        mine = {
+            ("1", 2010): {"title": {"1_surrogate"}},
+            ("2", 2010): {"abstract": {"1_proxy"}},
+        }
+        pilot = {
+            ("1", 2010): {"title": {"1_surrogate"}},
+            ("3", 2011): {"title": {"1_proxy"}},
+        }
+        diffs = compare("with_api", mine, pilot, rows, {}, {})
+        got = {(d["application_id"], d["kind"], d["cause"]) for d in diffs}
+        self.assertEqual(
+            got,
+            {
+                ("2", "only_this_run", "api_text"),
+                ("3", "only_pilot", "metadata_only_in_pilot"),
+            },
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

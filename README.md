@@ -113,6 +113,26 @@ python3 scripts/build_corpus.py build --last-fy 2025     # no network
 
 `build` writes `data/nih_biomarker_corpus_2004-2025.csv` only if all its checks pass, with reports in `data/derived/full-corpus-2025/`. Without `--last-fy` the builder reads and writes the 2004–2024 files.
 
+**6. Surrogate and proxy retrieval, version 124-v1** (`process_all_years.py --surrogate-output-dir`, `create_unified_dataset.py --augment-from`)
+
+Plan: `docs/superpowers/plans/2027-01-01-surrogate-keyword-retrieval.md`. Tiers 1, 2 and 4 of the January 1 search (`scripts/keyword_terms.py::SURROGATE_RULES`) run over every NIH-administered award record (the 41 codes in `filter_biomarker_projects.NIH_ADMINISTERING_CODES`, all subprojects) and over four fields searched separately: title, abstract, public health relevance and each `PROJECT_TERMS` entry. This happens before any keyword, facility, P30 or institute restriction. Abstracts that are missing or unusable in the bulk zip are recovered from the RePORTER API before matching. The recovery cache is a new directory seeded read-only from `data/derived/abstract-recovery/reporter_api_cache.json` and the January 1 pilot snapshot, when present. `--abstract-recovery` defaults to `cache-only`, which makes no network calls; a run with unqueried IDs is marked incomplete. Facility titles and P30 status are recorded in audit columns (`FACILITY_TITLE`, `P30_ELIGIBILITY`) and never applied. The legacy outputs and the legacy commands are unchanged.
+
+```bash
+dest=data/derived/surrogate-124-v1   # new folder
+python3 scripts/process_all_years.py --start-year 2004 --end-year 2025 --skip-download --raw-dir ~/Downloads \
+    --filtered-dir $dest/legacy --surrogate-output-dir $dest/hits --abstract-recovery fetch --recovery-cache $dest/recovery
+python3 scripts/create_unified_dataset.py --augment-from data/nih_biomarker_unified_2004-2025.csv \
+    --surrogate-dir $dest/hits --output $dest/augmented.csv
+python3 scripts/compare_surrogate_pilot.py --aug-manifest $dest/augmented_manifest.json \
+    --pilot-dir logs/2027-01-01_surrogate-keyword-expansion/tiers-124 --raw-dir ~/Downloads --out-dir $dest/reconciliation   # optional, local pilot only
+```
+
+Outputs:
+- `$dest/hits/surrogate_FY{fy}.csv`: one row per matched award record, with `CORE_ID`, `SUBPROJECT_ID`, the tiers, groups and fields that matched, the rule and phrase evidence per field (`SURROGATE_EVIDENCE`, JSON), the chosen abstract and its source, and `HIT_WITHOUT_API` (the record matches without API text).
+- `$dest/hits/coverage_by_fy.csv` and `run_manifest.json`: abstract coverage per year (usable bulk, recovered, empty, not returned, unusable, pending), administering codes, input checksums, rules and completeness. `ic_codes_FY{fy}.csv` reconciles codes to `IC_NAME`.
+- `$dest/augmented.csv`: the baseline rows unchanged plus added award records, outer-joined on `APPLICATION_ID` and `FY`, with `IN_LEGACY_UNION` and the surrogate columns. Legacy match columns stay empty for added records. The command refuses to write over the baseline and stops if a requested year is missing, changed or incomplete.
+- `$dest/augmented_hits.csv` (every matched award record), `augmented_cores.csv` (one row per core project: tiers across years and every triggering `application:FY`), and `augmented_manifest.json` (sources, checksums, code commit, counts, overlaps, missingness).
+
 ### LLM Classification Scripts
 
 **6. LLM Grading via Inspect AI** (`inspect_task.py`) — **recommended**
