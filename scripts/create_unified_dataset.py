@@ -458,11 +458,20 @@ def augment_union(base_path: Path, surrogate_dir: Path, output_path: Path) -> di
             }
         )
 
-    def counts(selected: dict) -> dict:
+    def bulk_tiers(h: dict) -> set:
+        """Tiers without evidence from API abstract text."""
+        ev = json.loads(h["SURROGATE_EVIDENCE"])
+        if h["ABSTRACT_SOURCE"] == "reporter_api":
+            ev.pop("abstract", None)
+        return {rid[0] for hits_ in ev.values() for rid in hits_}
+
+    def counts(selected: dict, bulk: bool = False) -> dict:
         core_tiers: dict[str, set] = defaultdict(set)
         for h in selected.values():
             core_tiers[h["CORE_ID"]].update(
-                t for t in h["SURROGATE_TIERS"].split("|") if t
+                bulk_tiers(h)
+                if bulk
+                else {t for t in h["SURROGATE_TIERS"].split("|") if t}
             )
         new = [k for k in selected if k not in base]
         return {
@@ -489,7 +498,7 @@ def augment_union(base_path: Path, surrogate_dir: Path, output_path: Path) -> di
             Counter(h["ABSTRACT_SOURCE"] for h in hits.values())
         ),
         "api_only_records": len(hits) - len(bulk_only),
-        "bulk_only": counts(bulk_only),
+        "bulk_only": counts(bulk_only, bulk=True),
         "facility_title_records": sum(
             h["FACILITY_TITLE"] == "True" for h in hits.values()
         ),

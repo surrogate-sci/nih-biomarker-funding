@@ -466,6 +466,17 @@ class TestAugmentedUnion(UnionTestCase):
         self.assertEqual(len(manifest["baseline"]["sha256"]), 64)
         self.assertEqual(sorted(manifest["annual_files"]), ["2010", "2011"])
 
+    def test_bulk_only_tiers_exclude_api_abstract_evidence(self):
+        h = hit(20, 2011, "R01CA20", {"title": {"1_proxy.proxy": ["proxy"]},
+                                      "abstract": {"4_methods.prentice_criteria": ["prentice criteria"]}})  # fmt: skip
+        h["ABSTRACT_SOURCE"] = "reporter_api"
+        self.years[2011].append(h)
+        self.write_hits()
+        summary = self.augment()
+        self.assertEqual(summary["cores_by_tier"]["4"], 2)
+        self.assertEqual(summary["bulk_only"]["cores_by_tier"]["4"], 1)
+        self.assertEqual(summary["bulk_only"]["cores_by_tier"]["1"], 2)
+
     def test_conflicting_duplicate_keys_fail(self):
         self.years[2010].append(
             hit(4, 2010, "P01CA1", {"title": {"1_proxy.proxy": ["proxies"]}})
